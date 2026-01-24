@@ -50,9 +50,8 @@ val ACT_TANH: (DoubleMatrix) -> DoubleMatrix = { it.elwise { tanh(it) } }
 val NORM_AVG: (DoubleMatrix) -> DoubleMatrix = { it.meanNorm() }
 
 fun DoubleMatrix.minMaxNorm() =
-  data.fold(0.0 cc 0.0) { (a, b), e ->
-    min(a, e) cc max(b, e)
-  }.let { (min, max) -> elwise { e -> (e - min) / (max - min) } }
+  data.fold(0.0 cc 0.0) { (a, b), e -> min(a, e) cc max(b, e) }
+    .let { (min, max) -> elwise { e -> (e - min) / (max - min) } }
 
 fun DoubleMatrix.meanNorm() =
   data.fold(VT(0.0, 0.0, 0.0)) { (a, b, c), e ->
@@ -124,3 +123,137 @@ infix fun Any.isA(that: Any) = when {
 
 infix fun Collection<Any>.allAre(that: Any) = all { it isA that }
 infix fun Collection<Any>.anyAre(that: Any) = any { it isA that }
+
+/**
+ * Minimal pure-Kotlin bit set for indices [0..n-1].
+ */
+class KBitSet(val n: Int) {
+  constructor(n: Int, v: Int) : this(n) { set(v) }
+  constructor(n: Int, v: Collection<Int>) : this(n) { v.forEach { set(it) } }
+  // Each element of 'data' holds 64 bits, covering up to n bits total.
+  val data = LongArray((n + 63) ushr 6)
+
+  // Mask for the last (possibly partial) word so we never yield indices >= n.
+  val lastMask: Long = run {
+    val rem = n and 63
+    if (rem == 0) -1L else ((1L shl rem) - 1L)
+  }
+
+  fun set(index: Int) {
+    val word = index ushr 6
+    val bit  = index and 63
+    data[word] = data[word] or (1L shl bit)
+  }
+
+  fun setAll() {
+    val last = data.lastIndex
+    if (last < 0) return
+    // Fill all full words with 1s.
+    for (i in 0 until last) data[i] = -1L
+    // Last word masked to n.
+    data[last] = lastMask
+  }
+
+  operator fun get(index: Int): Boolean {
+    val word = index ushr 6
+    val bit  = index and 63
+    return (data[word] and (1L shl bit)) != 0L
+  }
+
+  fun clear() { data.fill(0L) }
+
+  infix fun or(other: KBitSet) { for (i in data.indices) data[i] = data[i] or other.data[i] }
+  infix fun and(other: KBitSet) { for (i in data.indices) data[i] = data[i] and other.data[i] }
+
+  fun merge(other: KBitSet): KBitSet = KBitSet(n).also { it or other }.also { it or this }
+
+  /** Fast, allocation-free scan of set bits. Prefer this in hot loops. */
+  inline fun forEachSetBit(action: (Int) -> Unit) {
+    val last = data.lastIndex
+    if (last < 0) return
+    var wi = 0
+    var base = 0
+    var word = if (wi == last) (data[0] and lastMask) else data[0]
+
+    while (true) {
+      // Pop lowest set bit
+      while (word != 0L) {
+        val lsb = word and -word
+        val bit = lsb.countTrailingZeroBits()
+        action(base + bit)
+        word = word xor lsb
+      }
+      // Advance to next word
+      wi++
+      if (wi > last) break
+      base += 64
+      word = if (wi == last) (data[wi] and lastMask) else data[wi]
+    }
+  }
+
+  /**
+   * Backwards-compatible iterable. Still much faster:
+   *  - no getOrNull
+   *  - masked last word
+   *  - no nullable nextIndex
+   */
+  fun iterator(): Iterable<Int> = object : Iterable<Int> {
+    override fun iterator(): Iterator<Int> = object : IntIterator() {
+      private val last = data.lastIndex
+      private var wi = 0
+      private var base = 0
+      private var word: Long =
+        if (last >= 0) (if (0 == last) (data[0] and lastMask) else data[0]) else 0L
+
+      private fun advance() {
+        while (word == 0L && wi < last) {
+          wi++
+          base += 64
+          word = if (wi == last) (data[wi] and lastMask) else data[wi]
+        }
+      }
+
+      override fun hasNext(): Boolean {
+        advance()
+        return word != 0L
+      }
+
+      override fun nextInt(): Int {
+        advance()
+        if (word == 0L) throw NoSuchElementException()
+        val lsb = word and -word
+        val bit = lsb.countTrailingZeroBits()
+        word = word xor lsb
+        return base + bit
+      }
+    }
+  }
+
+  fun toList(): List<Int> {
+    val out = ArrayList<Int>()
+    forEachSetBit { out.add(it) }
+    return out
+  }
+
+  /** Optional helpers that can shave branches in higher-level code. */
+  fun isEmpty(): Boolean {
+    val last = data.lastIndex
+    if (last < 0) return true
+    for (i in 0 until last) if (data[i] != 0L) return false
+    return (data[last] and lastMask) == 0L
+  }
+
+  fun intersects(other: KBitSet): Boolean {
+    for (i in data.indices) if ((data[i] and other.data[i]) != 0L) return true
+    return false
+  }
+
+  fun cardinality(): Int {
+    var count = 0
+    val last = data.lastIndex
+    if (last < 0) return 0
+    for (i in 0 until last) count += data[i].countOneBits()
+    count += (data[last] and lastMask).countOneBits()
+    return count
+  }
+}

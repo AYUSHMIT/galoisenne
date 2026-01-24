@@ -1,9 +1,9 @@
 package ai.hypergraph.kaliningraph.parsing
 
 import Grammars
-import Grammars.shortS2PParikhMap
 import ai.hypergraph.kaliningraph.*
 import ai.hypergraph.kaliningraph.automata.*
+import ai.hypergraph.kaliningraph.repair.MAX_TOKENS
 import ai.hypergraph.kaliningraph.repair.vanillaS2PCFG
 import ai.hypergraph.kaliningraph.repair.vanillaS2PCFGWE
 import kotlin.test.*
@@ -219,7 +219,7 @@ class BarHillelTest {
           println(levAlign)
         }
 
-        val actDist= levenshtein(origStr, it)
+        val actDist = levenshtein(origStr, it)
         assertTrue(it in gram.language)
         assertTrue(levBall.recognizes(it))
         assertTrue(actDist <= maxLevDist)
@@ -249,34 +249,23 @@ class BarHillelTest {
 */
   @Test
   fun testPythonBarHillel() {
-    val gram = vanillaS2PCFG.noEpsilonOrNonterminalStubs
-    val origStr = "NAME = ( NAME . NAME ( NAME NEWLINE"
-    val toRepair = origStr.tokenizeByWhitespace()
-    val maxLevDist = 2
-    val levBall = makeLevFSA(toRepair, maxLevDist)
-    println("Total transitions in FSA: ${levBall.Q.size}")
-//  throw Exception("")
+  val gram = vanillaS2PCFG.noEpsilonOrNonterminalStubs
+  val origStr = "NAME = ( NAME . NAME ( NAME NEWLINE"
+  val toRepair = origStr.tokenizeByWhitespace()
+  val maxLevDist = 2
 //  println(levBall.toDot())
 //  throw Exception("")
-    val intGram = gram.intersectLevFSA(levBall)
+  val intGram = FSA.intersectPTree(origStr.tokenizeByWhitespace(), gram, maxLevDist)!!
 
-    val clock = TimeSource.Monotonic.markNow()
+  var clock = TimeSource.Monotonic.markNow()
 
-    val lbhSet = intGram.toPTree().sampleStrWithoutReplacement()
+  val lbhSet = intGram.sampleStrWithoutReplacement()
       .onEachIndexed { i, it ->
-        if (i < 100) {
-          val levAlign = levenshteinAlign(origStr, it).paintANSIColors()
-          println(levAlign)
-          val pf = intGram.enumTrees(it.tokenizeByWhitespace()).toList()
-          println("Found " + pf.size + " parse trees")
-          println(pf.first().prettyPrint())
-          println("\n\n")
-        }
+        if (i < 100) println("$i.)" + levenshteinAlign(origStr, it).paintANSIColors())
 
         assertTrue(levenshtein(origStr, it) <= maxLevDist)
         assertTrue(it in gram.language)
-        assertTrue(levBall.recognizes(it))
-      }.toSet()
+      }.takeWhile { clock.elapsedNow().inWholeSeconds < 30 }.toSet()
     // Found 6182 minimal solutions using Levenshtein/Bar-Hillel in 9m 12.755585250s
     .also { println("Found ${it.size} minimal solutions using " +
             "Levenshtein/Bar-Hillel in ${clock.elapsedNow()}") }
@@ -285,16 +274,15 @@ class BarHillelTest {
   //  Enumerative solver took 360184ms
 
     val s2pg = vanillaS2PCFG
+    clock = TimeSource.Monotonic.markNow()
     val prbSet = s2pg.fasterRepairSeq(toRepair, 1, 3)
-      .takeWhile { clock.elapsedNow().inWholeSeconds < 90 }.distinct()
+      .takeWhile { clock.elapsedNow().inWholeSeconds < 30 }.distinct()
       .mapIndexedNotNull { i, it ->
         val levDistance = levenshtein(origStr, it)
         if (i < 100) println("Found ($levDistance): " + levenshteinAlign(origStr, it).paintANSIColors())
         if (levDistance < maxLevDist) {
           println("Checking: $it")
           assertTrue(it in s2pg.language)
-          assertTrue(levBall.recognizes(it))
-          assertTrue(it in intGram.language)
           assertTrue(it in lbhSet)
           it
         } else null
@@ -319,35 +307,32 @@ class BarHillelTest {
     val origStr = "NAME = NAME . NAME ( [ NUMBER , NUMBER , NUMBER ] NEWLINE"
     val toRepair = origStr.tokenizeByWhitespace()
     val levDist = 2
-    val levBall = makeLevFSA(toRepair, levDist)
-    println(levBall.states.size)
 //  println(levBall.toDot())
 //  throw Exception("")
-    val intGram = gram.intersectLevFSA(levBall)
+    val intGram = FSA.intersectPTree(toRepair, gram, levDist)!!
 
-    val clock = TimeSource.Monotonic.markNow()
+    var clock = TimeSource.Monotonic.markNow()
 
-    val lbhSet = intGram.toPTree().sampleStrWithoutReplacement()
+    val lbhSet = intGram.sampleStrWithoutReplacement()
       .onEachIndexed { i, it ->
-        if (i < 100) println(levenshteinAlign(origStr, it).paintANSIColors())
+        if (i < 100) println("$i.)" + levenshteinAlign(origStr, it).paintANSIColors())
 
         assertTrue(levenshtein(origStr, it) <= levDist)
         assertTrue(it in gram.language)
-        assertTrue(levBall.recognizes(it))
-      }.toSet()
+      }.takeWhile { clock.elapsedNow().inWholeSeconds < 30 }.toSet()
       .also { println("Found ${it.size} minimal solutions using " +
           "Levenshtein/Bar-Hillel in ${clock.elapsedNow()}") }
 
     val s2pg = vanillaS2PCFG
+    clock = TimeSource.Monotonic.markNow()
     val prbSet = s2pg.fasterRepairSeq(toRepair, 1, 2)
-      .takeWhile { clock.elapsedNow().inWholeSeconds < 90 }.distinct()
+      .takeWhile { clock.elapsedNow().inWholeSeconds < 30 }.distinct()
       .mapIndexedNotNull { i, it ->
         val levDistance = levenshtein(origStr, it)
         if (levDistance < levDist) {
           println("Found ($levDistance): " + levenshteinAlign(origStr, it).paintANSIColors())
           assertTrue(it in s2pg.language)
-          assertTrue(levBall.recognizes(it))
-          assertTrue(it in intGram.language)
+          assertTrue(levenshtein(origStr, it) <= levDist)
           assertTrue(it in lbhSet)
           it
         } else null
@@ -367,7 +352,7 @@ class BarHillelTest {
 */
   @Test
   fun levenshteinBlanketTest() {
-    val origStr= "NAME = NAME . NAME ( [ NUMBER , NUMBER , NUMBER ] NEWLINE"
+    val origStr = "NAME = NAME . NAME ( [ NUMBER , NUMBER , NUMBER ] NEWLINE"
     val toRepair = origStr.tokenizeByWhitespace()
     val levDist = 2
     val levBall = makeLevFSA(toRepair, levDist)
@@ -398,7 +383,7 @@ class BarHillelTest {
   fun testHammingBallRepair() {
     val timeout = 30
     val gram = vanillaS2PCFGWE
-    val prompt= "NAME = ( NAME . NAME ( NAME NEWLINE".tokenizeByWhitespace()
+    val prompt = "NAME = ( NAME . NAME ( NAME NEWLINE".tokenizeByWhitespace()
     val clock = TimeSource.Monotonic.markNow()
     val lbhSet = gram.repairSeq(prompt).onEach { println(it) }
       .takeWhile { clock.elapsedNow().inWholeSeconds < timeout }.toList()
@@ -438,7 +423,10 @@ class BarHillelTest {
       println("Total parse trees off START: ${it.totalTrees}")
       println("First children: ${it.branches.joinToString("\n") { it.first.root + "," + it.second.root }}")
       println("Inverse CFL density (Σ^$n/|T($n)|): ~1/${it.inverseDensity}")
-      assertEquals(it.sampleStrWithoutReplacement().take(10).toList().toSet().size, 3)
+      it.sampleStrWithoutReplacement().take(10).toList().toSet().forEach {
+        println(it + " " + it.tokenizeByWhitespace().size)
+      }
+      assertEquals(3, it.sampleStrWithoutReplacement().take(100).toList().toSet().size)
     }
   }
 
@@ -449,14 +437,95 @@ class BarHillelTest {
   fun testEnumLBEquality() {
     val prompt = ") ( (".tokenizeByWhitespace()
     val overwrittenRepairs =
-      Grammars.dyck.barHillelRepair(prompt, 3).toSet()
-        .also { println("Found ${it.size} BH repairs.") }
+      Grammars.dyckEpsilon.barHillelRepair(prompt, 3).toSet()
+        .also { assertTrue(it.isNotEmpty()) }
+        .onEach {
+          println(levenshteinAlign(prompt.joinToString(" "), it).paintANSIColors())
+          assertTrue(it in Grammars.dyckEpsilon.language)
+        }.toSet()
 
-    val allTriples = Grammars.dyck.solveSeq(List(6) { "_" })
+    println("Found ${overwrittenRepairs.size} BH repairs.")
+
+    val allTriples = Grammars.dyckEpsilon.solveSeq(List(6) { "_" })
       .distinct().toSet()
+      .also { assertTrue(it.isNotEmpty()) }
       .filter { levenshtein(prompt, it.tokenizeByWhitespace()) <= 3 }.toSet()
       .also { println("Found ${it.size} total triples.") }
+      .onEach {
+        println(levenshteinAlign(prompt.joinToString(" "), it).paintANSIColors())
+        assertTrue(it in Grammars.dyckEpsilon.language)
+      }.toSet()
 
     assertEquals(overwrittenRepairs, allTriples)
+  }
+
+  /*
+  ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.BarHillelTest.matrixLBHTest"
+  */
+  @Test
+  fun matrixLBHTest() {
+    val str = "( ( ( ( (".tokenizeByWhitespace()
+    println(str.size)
+
+    val led = Grammars.dyck.LED(str)
+    println("Language edit distance: $led")
+
+    measureTime {
+      val naiveLBHResults = Grammars.dyck.barHillelRepair(str, led).toSet()
+      println("Naive LBH found ${naiveLBHResults.size} solutions")
+      val matrixLBHResults = FSA.intersectPTree(str, Grammars.dyck, led)!!
+        .sampleStrWithoutReplacement().toSet()
+        .also { it.forEach {
+          assertEquals(led, levenshtein(it.tokenizeByWhitespace(), str))
+          assertTrue(it in Grammars.dyck.language)
+        } }
+
+      println("Naive LBH found ${naiveLBHResults.size} solutions")
+      println("MatrixLBH found ${matrixLBHResults.size} solutions")
+
+      assertEquals(naiveLBHResults, matrixLBHResults)
+    }.also { println("Enumeration took: $it") }
+
+    measureTimedValue { FSA.nonemptyLevInt(str, Grammars.dyck, led) }
+      .also { println("${it.value} / ${it.duration}") }
+      .also { assertTrue(it.value) }
+
+    measureTimedValue { FSA.nonemptyLevInt(str, Grammars.dyck, led + 1) }
+      .also { println("${it.value} / ${it.duration}") }
+      .also { assertTrue(it.value) }
+
+    measureTimedValue { FSA.nonemptyLevInt(str, Grammars.dyck, led - 1) }
+      .also { println("${it.value} / ${it.duration}") }
+      .also { assertFalse(it.value) }
+
+    val pythonCode = "NAME = [ ( STRING , STRING ) , ( STRING , STRING ) , ( STRING , STRING ) , ( STRING , NAME ) , , ( NAME , NAME ) , , ( NAME , STRING ) , , ( NAME , NAME ) ]".tokenizeByWhitespace()
+    measureTimedValue {  FSA.nonemptyLevInt(pythonCode, vanillaS2PCFG, 4) }
+      .also { println("${it.value} / ${it.duration}") }
+      .also { assertTrue(it.value) }
+
+    measureTimedValue { FSA.nonemptyLevInt(pythonCode, vanillaS2PCFG, 3) }
+      .also { println("${it.value} / ${it.duration}") }
+      .also { assertFalse(it.value) }
+  }
+
+  /*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.BarHillelTest.matrixLBHDistTest"
+*/
+  @Test
+  fun matrixLBHDistTest() {
+    val str = "if ( ID < NUM ) { ID = ID ; } else { ID = ID + NUM ;".tokenizeByWhitespace()
+    val led = Grammars.whileLang.LED(str).also { println("LED: $it") }
+
+    measureTime {
+      val matrixLBHResults = FSA.intersectPTree(str, Grammars.whileLang, led)!!
+        .sampleStrWithoutReplacement().toSet()
+        .also { it.forEach {
+          assertTrue(it in Grammars.whileLang.language)
+          val fixedToks = it.tokenizeByWhitespace()
+          println(levenshteinAlign(str, fixedToks).paintANSIColors())
+          assertEquals(led, levenshtein(fixedToks, str))
+        } }
+      assertTrue(matrixLBHResults.isNotEmpty())
+    }.also { println("Enumeration took: $it") }
   }
 }

@@ -3,7 +3,6 @@ package ai.hypergraph.markovian.mcmc
 import ai.hypergraph.kaliningraph.cache.LRUCache
 import ai.hypergraph.kaliningraph.parsing.Σᐩ
 import ai.hypergraph.kaliningraph.sampling.pow
-import ai.hypergraph.kaliningraph.tokenizeByWhitespace
 import ai.hypergraph.markovian.*
 import ai.hypergraph.markovian.concurrency.*
 import org.apache.datasketches.frequencies.ErrorType.NO_FALSE_POSITIVES
@@ -11,21 +10,17 @@ import org.apache.datasketches.frequencies.ItemsSketch
 import org.jetbrains.kotlinx.multik.api.*
 import org.jetbrains.kotlinx.multik.ndarray.data.*
 import org.jetbrains.kotlinx.multik.ndarray.operations.*
-import java.io.File
 import java.util.concurrent.atomic.*
 import java.util.stream.Stream
 import kotlin.math.*
 import kotlin.random.Random
-import kotlin.streams.asStream
-import kotlin.time.measureTimedValue
-
 
 /**
  * Marginalizes/sums out all dimensions not contained in [dims],
  * producing a rank-(dims.size) tensor consisting of [dims].
  */
 fun NDArray<Double, DN>.sumOnto(vararg dims: Int = intArrayOf(0)) =
-  (0 until dim.d).fold(this to 0) { (t, r), b ->
+  (0..<dim.d).fold(this to 0) { (t, r), b ->
     if (b in dims) t to r + 1
     else mk.math.sum<Double, DN, DN>(t, r) to r
   }.first
@@ -38,7 +33,7 @@ fun NDArray<Double, DN>.disintegrate(dimToIdx: Map<Int, Int>): NDArray<Double, D
 // TODO: Is this really disintegration or something else?
 // http://www.stat.yale.edu/~jtc5/papers/ConditioningAsDisintegration.pdf
   // https://en.wikipedia.org/wiki/Disintegration_theorem
-  (0 until dim.d).fold(this to 0) { (t, r), b ->
+  (0..<dim.d).fold(this to 0) { (t, r), b ->
     if (b in dimToIdx) t.view(dimToIdx[b]!!, r).asDNArray() to r
     else t to r + 1
   }.first
@@ -142,7 +137,7 @@ open class MarkovChain<T>(
 
   operator fun get(vararg variables: Pair<Int, T?>): Double =
     variables.associate { (a, b) -> a to b }
-      .let { map -> (0 until memory).map { map[it] } }.let {
+      .let { map -> (0..<memory).map { map[it] } }.let {
         val n = counter.nrmCounts.getEstimate(it).toDouble()
         val d = counter.total.toDouble()
         n / d

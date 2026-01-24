@@ -1,13 +1,25 @@
 package ai.hypergraph.kaliningraph.parsing
 
+import Grammars
+import ai.hypergraph.kaliningraph.automata.startGRE
 import ai.hypergraph.kaliningraph.types.*
-import ai.hypergraph.kaliningraph.types.powerset
 import kotlin.test.*
+import kotlin.time.measureTime
 
 /*
 ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.BrzozowskiTest"
 */
 class BrzozowskiTest {
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.BrzozowskiTest.testGRE"
+*/
+  @Test
+  fun testGRE() {
+    val t = Grammars.ifThen.startGRE(List(5) { "_" })
+    println(t!!.toString().length)
+    measureTime { t.words(Grammars.ifThen.tmLst).toList().size.also { println("Words: $it") } }.also { println("Time: $it") }
+  }
+
   /*
   ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.BrzozowskiTest.testLeftQuotient"
   */

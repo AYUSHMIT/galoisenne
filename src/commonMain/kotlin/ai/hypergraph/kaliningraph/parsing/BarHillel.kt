@@ -1,7 +1,9 @@
 package ai.hypergraph.kaliningraph.parsing
 
 import ai.hypergraph.kaliningraph.automata.*
+import ai.hypergraph.kaliningraph.repair.MAX_RADIUS
 import ai.hypergraph.kaliningraph.repair.MAX_TOKENS
+import ai.hypergraph.kaliningraph.tokenizeByWhitespace
 import ai.hypergraph.kaliningraph.types.*
 import ai.hypergraph.kaliningraph.types.times
 import kotlin.math.*
@@ -12,54 +14,51 @@ import kotlin.time.TimeSource
  * [FSA.intersect] for the generic Bar-Hillel version with arbitrary FSA.
  */
 
-infix fun FSA.intersectLevFSA(cfg: CFG) = cfg.intersectLevFSA(this)
+infix fun FSA.intersectLevFSA(cfg: CFG): CFG = cfg.intersectLevFSA(this)
 
-fun CFG.intersectLevFSA(fsa: FSA, parikhMap: ParikhMap = this.parikhMap): CFG =
-  intersectLevFSAP(fsa, parikhMap)
+fun CFG.intersectLevFSA(fsa: FSA, parikhMap: ParikhMap = this.parikhMap): CFG = intersectLevFSAP(fsa, parikhMap)
 //  subgrammar(fsa.alphabet)
 //    .also { it.forEach { println("${it.LHS} -> ${it.RHS.joinToString(" ")}") } }
 
-fun CFG.makeLevGrammar(source: List<Σᐩ>, distance: Int) =
-  intersectLevFSA(makeLevFSA(source, distance))
+fun CFG.makeLevGrammar(source: List<Σᐩ>, distance: Int): CFG = intersectLevFSA(makeLevFSA(source, distance))
 
-fun CFG.barHillelRepair(prompt: List<Σᐩ>, distance: Int) =
-  makeLevGrammar(prompt, distance).enumSeq(List(prompt.size + distance) { "_" })
+fun CFG.barHillelRepair(prompt: Σᐩ, distance: Int): Sequence<String> = barHillelRepair(prompt.tokenizeByWhitespace(), distance)
+
+fun CFG.barHillelRepair(prompt: List<Σᐩ>, distance: Int): Sequence<String> =
+  makeLevGrammar(prompt, distance).toPTree().sampleStrWithoutReplacement()
 
 // http://www.cs.umd.edu/~gasarch/BLOGPAPERS/cfg.pdf#page=2
 // https://browse.arxiv.org/pdf/2209.06809.pdf#page=5
 fun CFG.intersectLevFSAP(fsa: FSA, parikhMap: ParikhMap = this.parikhMap): CFG {
   var clock = TimeSource.Monotonic.markNow()
-  val nts = mutableSetOf("START")
-  fun Σᐩ.isSyntheticNT() =
-    first() == '[' && last() == ']' && count { it == '~' } == 2
-  fun Iterable<Production>.filterRHSInNTS() =
-    asSequence().filter { (_, rhs) -> rhs.all { !it.isSyntheticNT() || it in nts } }
+  val nts = mutableSetOf(listOf("START"))
+  fun List<Σᐩ>.isSyntheticNT() = size > 1
 
-  val initFinal =
-    (fsa.init * fsa.final).map { (q, r) -> "START" to listOf("[$q~START~$r]") }
-      .filterRHSInNTS()
+  val initFinal = (fsa.init * fsa.final).map { (q, r) -> listOf("START") to listOf(listOf(q,"START",r)) }
 
   // For every production A → σ in P, for every (p, σ, q) ∈ Q × Σ × Q
   // such that δ(p, σ) = q we have the production [p, A, q] → σ in P′.
-  val unitProds = unitProdRules(fsa).onEach { (a, _) -> nts.add(a) }
+  val unitProds = unitProdRules2(fsa).map { (a, b) -> a.also { nts.add(it) } to b }
+
+  fun List<Σᐩ>.toNT() = if (size == 1) first() else "[" + joinToString("~") + "]"
 
   // For each production A → BC in P, for every p, q, r ∈ Q,
   // we have the production [p,A,r] → [p,B,q] [q,C,r] in P′.
   val prods: Set<Pair<Int, List<Int>>> = nonterminalProductions
-    .map { (a, bc) -> ntMap[a]!! to bc.map { ntMap[it]!! } }.toSet()
+    .map { (a, bc) -> symMap[a]!! to bc.map { symMap[it]!! } }.toSet()
 //  val lengthBoundsCache = lengthBounds.let { lb -> ntLst.map { lb[it] ?: 0..0 } }
   val validTriples = fsa.validTriples.map { arrayOf(it.π1.π1, it.π2.π1, it.π3.π1) }.toTypedArray()
 
   val ct = (fsa.validPairs * nonterminals.indices.toSet()).toList()
-//  val ct1 = Array(fsa.states.size) { Array(nonterminals.size) { Array(fsa.states.size) { false } } }
+//  val ct1 = Array(fsa.numStates) { Array(nonterminals.size) { Array(fsa.numStates) { false } } }
 //  ct.filter { lengthBoundsCache[it.π3].overlaps(fsa.SPLP(it.π1, it.π2)) }
 //    .forEach { ct1[it.π1.π1][it.π3][it.π2.π1] = true }
-  val ct2 = Array(fsa.states.size) { Array(nonterminals.size) { Array(fsa.states.size) { false } } }
+  val ct2 = Array(fsa.numStates) { Array(nonterminals.size) { Array(fsa.numStates) { false } } }
   ct.filter { fsa.obeys(it.π1, it.π2, it.π3, parikhMap) }
     .forEach { ct2[it.π1.π1][it.π3][it.π2.π1] = true }
 
   val states = fsa.stateLst
-  val allsym = ntLst
+  val allsym = symLst
   val binaryProds =
     prods.map {
 //      if (i % 100 == 0) println("Finished ${i}/${nonterminalProductions.size} productions")
@@ -73,13 +72,18 @@ fun CFG.intersectLevFSAP(fsa: FSA, parikhMap: ParikhMap = this.parikhMap): CFG {
 //        .filter { it.obeysLevenshteinParikhBounds(A to B to C, fsa, parikhMap) }
         .map { (a, b, c) ->
           val (p, q, r)  = states[a] to states[b] to states[c]
-          "[$p~${allsym[A]}~$r]".also { nts.add(it) } to listOf("[$p~${allsym[B]}~$q]", "[$q~${allsym[C]}~$r]")
+//          "[$p~${allsym[A]}~$r]".also { nts.add(it) } to listOf("[$p~${allsym[B]}~$q]", "[$q~${allsym[C]}~$r]")
+          listOf(p, allsym[A], r).also { nts.add(it) } to listOf(listOf(p, allsym[B], q), listOf(q, allsym[C], r))
         }.toList()
-    }.flatten().filterRHSInNTS()
+    }.flatten()
 
   println("Constructing ∩-grammar took: ${clock.elapsedNow()}")
   clock = TimeSource.Monotonic.markNow()
-  return (initFinal + binaryProds + unitProds).toSet().postProcess()
+  return (initFinal + binaryProds + unitProds)
+    .filter { (_, rhs) -> rhs.all { !it.isSyntheticNT() || it in nts } }
+    .map { (l, r) -> l.toNT() to r.map { it.toNT() } }
+    .toSet()
+    .postProcess()
 //    .expandNonterminalStubs(origCFG = this@intersectLevFSAP)
     .also { println("Bar-Hillel construction took ${clock.elapsedNow()}") }
 }
@@ -100,6 +104,18 @@ fun CFG.unitProdRules(fsa: FSA): List<Pair<String, List<Σᐩ>>> =
 //    else if (arc.π2 == σ) "[${arc.π1}~$A~${arc.π3}]" to listOf(σ)
 //    else null
 //  }
+
+fun CFG.unitProdRules2(fsa: FSA): List<Pair<List<String>, List<List<Σᐩ>>>> =
+  (unitProductions * fsa.nominalize().flattenedTriples)
+    .filter { (_, σ: Σᐩ, arc) -> (arc.π2)(σ) }
+//    .map { (A, σ, arc) -> "[${arc.π1}~$A~${arc.π3}]" to listOf(σ) }
+    .map { (A, σ, arc) -> listOf(arc.π1, A, arc.π3) to listOf(listOf(σ)) }
+
+fun CFG.unitProdRules3(fsa: FSA): List<Pair<List<Int>, List<List<Int>>>> =
+  (unitProductions * fsa.nominalize().flattenedTriples)
+    .filter { (_, σ: Σᐩ, arc) -> (arc.π2)(σ) }
+//    .map { (A, σ, arc) -> "[${arc.π1}~$A~${arc.π3}]" to listOf(σ) }
+    .map { (A, σ, arc) -> listOf(fsa.stateMap[arc.π1]!!, symMap[A]!!, fsa.stateMap[arc.π3]!!) to listOf(listOf(symMap[σ]!!)) }
 
 fun CFG.expandNonterminalStubs(origCFG: CFG) = flatMap {
 //  println("FM: $it / ${it.RHS.first()} / ${it.RHS.first().isNonterminalStub()}")
@@ -159,6 +175,14 @@ fun CFG.dropVestigialProductions(
   return if (rw.size == size) rw else rw.dropVestigialProductions(criteria)
 }
 
+
+fun CFG.LED(brokeToks: List<Σᐩ>): Int =
+  (1..<MAX_RADIUS).firstOrNull {
+    try {
+      intersectLevFSA(fsa = makeLevFSA(brokeToks, it)).isNotEmpty()
+    } catch (_: Exception) { println("Failed $it, increasing..."); false }
+  } ?: MAX_RADIUS
+
 // Generic Bar-Hillel construction for arbitrary CFL ∩ REG language
 infix fun FSA.intersect(cfg: CFG) = cfg.freeze().intersect(this)
 
@@ -166,9 +190,6 @@ infix fun CFG.intersect(fsa: FSA): CFG {
   val clock = TimeSource.Monotonic.markNow()
   val initFinal =
     (fsa.init * fsa.final).map { (q, r) -> "START" to listOf("[$q~START~$r]") }
-
-  val transits =
-    fsa.Q.map { (q, a, r) -> "[$q~$a~$r]" to listOf(a) }
 
   // For every production A → σ in P, for every (p, σ, q) ∈ Q × Σ × Q
   // such that δ(p, σ) = q we have the production [p, A, q] → σ in P′.
@@ -180,12 +201,10 @@ infix fun CFG.intersect(fsa: FSA): CFG {
     nonterminalProductions.mapIndexed { i, it ->
       val triples = fsa.states * fsa.states * fsa.states
       val (A, B, C) = it.π1 to it.π2[0] to it.π2[1]
-      triples.map { (p, q, r) ->
-        "[$p~$A~$r]" to listOf("[$p~$B~$q]", "[$q~$C~$r]")
-      }
+      triples.map { (p, q, r) -> "[$p~$A~$r]" to listOf("[$p~$B~$q]", "[$q~$C~$r]") }
     }.flatten()
 
-  return (initFinal + transits + binaryProds + unitProds).toSet().postProcess()
+  return (initFinal + binaryProds + unitProds).toSet().postProcess()
     .also { println("Postprocessing took ${clock.elapsedNow()}") }
 }
 
@@ -197,34 +216,9 @@ val CFG.parikhMap: ParikhMap by cache {
   val parikhMap = if (hashCode() in langCache)
     ParikhMap.deserialize(this, langCache[hashCode()]!!)
     else ParikhMap(this, MAX_TOKENS + 5)
-  println("Computed Parikh map in ${clock.elapsedNow()}")
+  println("Obtained Parikh map in ${clock.elapsedNow()}")
   parikhMap
 }
-
-// Tracks the number of tokens a given nonterminal can represent
-// e.g., a NT with a bound of 1..3 can parse { s: Σ^[1, 3] }
-val CFG.lengthBounds: Map<Σᐩ, IntRange> by cache {
-  val clock = TimeSource.Monotonic.markNow()
-  val epsFree = noEpsilonOrNonterminalStubs.freeze()
-  val tpl = List(MAX_TOKENS + 5) { "_" }
-  val map =
-    epsFree.nonterminals.associateWith { -1..-1 }.toMutableMap()
-    epsFree.initPForestMat(tpl).seekFixpoint().diagonals.mapIndexed { idx, sets ->
-    sets
-      .first().keys
-//      .flatMap { it.map { it.key } }.toSet()
-      .forEach { nt ->
-        map[nt]?.let {
-          (if (it.first < 0) (idx + 1) else it.first)..(idx + 1)
-        }?.let { map[nt] = it }
-      }
-  }
-
-  println("Computed NT length bounds in ${clock.elapsedNow()}")
-  map
-}
-
-val CFG.lengthBoundsCache by cache { lengthBounds.let { lb -> nonterminals.map { lb[it] ?: 0..0 } } }
 
 fun Π3A<STC>.isValidStateTriple(): Boolean {
   fun Pair<Int, Int>.dominates(other: Pair<Int, Int>) =
@@ -309,6 +303,21 @@ fun FSA.SPLP(a: STC, b: STC): IntRange {
   val rng = APSP[a.π1 to b.π1]
   return if (rng == null) Int.MAX_VALUE..Int.MAX_VALUE
   else rng..manhattanDistance(a.coords(), b.coords())
+}
+
+fun FSA.SPLP(a: Int, b: Int): IntRange {
+  val rng = APSP[a to b]
+  return if (rng == null) Int.MAX_VALUE..Int.MAX_VALUE
+  else rng..manhattanDistance(stateLst[a].coords(), stateLst[b].coords())
+}
+
+fun SPLPArith(a: STC, b: STC): IntRange {
+  val (xdiff, ydiff) = (b.coords().first - a.coords().first) to (b.coords().second - a.coords().second)
+  val lp = manhattanDistance(a.coords(), b.coords())
+  return (if (xdiff < 0 || ydiff < 0) Int.MAX_VALUE..Int.MAX_VALUE
+  else if (xdiff == ydiff + 1) 1..lp
+  else if (xdiff > ydiff + 1) (xdiff - ydiff)..lp
+  else ((ydiff - xdiff) + 2).coerceAtMost(ydiff)..lp)//.also { if (it != SPLP(a, b)) println("INEQ!: $a,$b") }
 }
 
 fun IntRange.overlaps(other: IntRange) =

@@ -42,7 +42,7 @@ fun <T> findAll(
 
 fun all(i: List<Int>, l: List<Int> = emptyList()): Sequence<List<Int>> =
   if (i.isEmpty()) sequenceOf(l)
-  else (0 until i[0]).asSequence().flatMap { all(i.drop(1), l + it) }
+  else (0..<i[0]).asSequence().flatMap { all(i.drop(1), l + it) }
 
 // https://dl.acm.org/doi/pdf/10.1145/321765.321777
 // http://www.math.sci.hiroshima-u.ac.jp/m-mat/MT/ARTICLES/tgfsr3.pdf
@@ -182,7 +182,7 @@ private fun UInt.toBitList(len: Int): List<Boolean> =
 private fun ULong.toBitList2(len: Int): List<Boolean> {
   val bits = mutableListOf<Boolean>()
   var i = this
-  for (j in 0 until len) {
+  for (j in 0..<len) {
     bits.add(i and 1UL == 1UL)
     i = i shr 1
   }
@@ -252,7 +252,7 @@ inline fun <reified T> List<T>.choose(
   asArray: Array<T> = toTypedArray()
 ): Sequence<Set<T>> =
   if (size <= k) sequenceOf(toSet())
-  else (0 until numEl).asSequence().map { it.decodeCombo(k).map { asArray[it] }.toSet() }
+  else (0..<numEl).asSequence().map { it.decodeCombo(k).map { asArray[it] }.toSet() }
 
 fun <T> List<T>.sampleWithGeomDecay(): T {
   if (isEmpty()) throw NoSuchElementException("List is empty.")
@@ -277,21 +277,33 @@ fun <T> List<T>.sampleWithGeomDecay(): T {
   return this[index]
 }
 
-fun bigLFSRSequence(int: Int) = bigLFSRSequence(BigInteger(int))
-fun bigLFSRSequence(maxVal: BigInteger) =
-  BigLFSR(makeBigIntFromTaps(Polynomials.xlinz[maxVal.bitLength()]!!)).sequence().filter { it < maxVal }
-fun bigLFSRSequence(taps: List<Int>) = BigLFSR(makeBigIntFromTaps(taps)).sequence()
+fun bigLFSRSequence(int: Int): Sequence<BigInteger> = bigLFSRSequence(BigInteger(int))
+fun bigLFSRSequence(maxVal: BigInteger): Sequence<BigInteger> =
+  BigLFSR(makeBigIntFromTaps(Polynomials.xlinz[maxVal.bitLength()]!!), makeRandBigInt(maxVal.bitLength()))
+    .sequence().filter { it < maxVal }
 
-fun makeBigIntFromTaps(taps: List<Int>) =
+fun longLFSRSequence(maxVal: Long): Sequence<Long> =
+  if (maxVal <= 0L) emptySequence() else {
+    var p = 1UL; var d = 0
+    val lim = (maxVal + 1L).toULong()
+    while (p < lim) { p = p shl 1; d++ }
+    LFSR(d).map { it.toLong() }.filter { it <= maxVal }.map { it - 1L } // 0..maxVal-1
+  }
+
+fun makeBigIntFromTaps(taps: List<Int>): BigInteger =
   taps.map {
     BigInteger.parseString(Array(it + 1) { if (it == 0) '1' else '0' }.joinToString(""), 2)
   }.reduce { a, c -> a.or(c) }.or(BigInteger.ONE)
 
+fun makeRandBigInt(len: Int): BigInteger =
+    BigInteger.parseString(Array(len) { if (it == 0) '1' else if (Random.nextBoolean()) '1' else '0' }.joinToString(""), 2) + 1
+
 class BigLFSR(primitivePoly: BigInteger, val start: BigInteger = BigInteger.ONE) {
   private val taps: BigInteger = primitivePoly.shr(1)
 
-  fun sequence() = sequence {
+  fun sequence(): Sequence<BigInteger> = sequence {
     var last = start
+    yield(last)
     var next: BigInteger
     while (true) {
       val shiftedOutA1: Boolean = last.bitAt(0)

@@ -3,9 +3,12 @@ package ai.hypergraph.kaliningraph.types
 import ai.hypergraph.kaliningraph.*
 import ai.hypergraph.kaliningraph.cache.LRUCache
 import ai.hypergraph.kaliningraph.graphs.*
-import ai.hypergraph.kaliningraph.parsing.Σᐩ
 import ai.hypergraph.kaliningraph.tensor.*
 import ai.hypergraph.kaliningraph.theory.wl
+import kotlin.collections.component1
+import kotlin.collections.component2
+import kotlin.collections.iterator
+import kotlin.collections.orEmpty
 import kotlin.js.JsName
 import kotlin.math.sqrt
 import kotlin.properties.ReadOnlyProperty
@@ -20,7 +23,7 @@ interface IGF<G, E, V> where G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G
   @JsName("V0") val V: (old: V, edgeMap: (V) -> Set<E>) -> V // Vertex constructor
   fun V(out: Set<V>): V = TODO("Must override me if you want a fresh vertex")
 
-  val deepHashCode: Int
+  val deepHashCode: Long
   @JsName("G1") fun G() = G(setOf())
   @JsName("G2") fun G(vararg graphs: G): G = G(graphs.toList())
   @JsName("G3") fun G(vararg vertices: V): G = G(vertices.map { it.graph })
@@ -88,7 +91,6 @@ interface IGraph<G, E, V>: IGF<G, E, V>, Set<V>, Encodable
   // https://github.com/snowleopard/alga-paper/releases/download/final/algebraic-graphs.pdf
   operator fun plus(that: G): G =
     G((this - that) + (this join that) + (that - this))
-
 
   operator fun minus(graph: G): G = G(vertices - graph.vertices)
 
@@ -207,6 +209,54 @@ val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>
   dist
 }
 
+// States, in a topological order (using BFS / Kahn's algorithm)
+// TODO: implement this using min-plus semiring: https://en.wikipedia.org/wiki/Topological_sorting#Parallel_algorithms
+// Behavior is undefined when the graph contains cycles, so be sure to only call this on acyclic graphs
+fun <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>.topSort(): List<V> {
+  // 1. Build in-degree map
+  val inDegree = vertices.associateWith { 0 }.toMutableMap()
+
+  val transit = vertices.associateWith { it.outgoing.toSet() }
+  // For every outgoing edge (s -> t), increment in-degree of t
+  for ((s, edges) in transit) {
+    for ((_, t) in edges) {
+      inDegree[t] = inDegree[t]?.plus(1) ?: 1
+    }
+  }
+
+  // 2. Initialize queue with states whose in-degree is zero
+  val queue = ArrayDeque(inDegree.filterValues { it == 0 }.keys)
+  val order = mutableListOf<V>()
+
+  // 3. Repeatedly pop from queue and update in-degree of successors
+  while (queue.isNotEmpty()) {
+    val s = queue.removeFirst()
+    order.add(s)
+
+    // Decrement in-degree for all s -> t
+    for ((_, t) in transit[s].orEmpty()) {
+      val deg = inDegree[t]!!.minus(1)
+      inDegree[t] = deg
+      if (deg == 0) queue.addLast(t)
+    }
+  }
+
+  return order
+}
+
+// AllPairs[p, q] is the set of all vertices, r, such that p ->* r ->* q
+val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>.allPairs: Map<Pair<V, V>, Set<V>> by cache {
+  // All vertices reachable from v
+  val forward: Map<V, Set<V>> = vertices.associateWith { v -> transitiveClosure(setOf(v)) }
+
+  // AAll vertices that can reach v (reachable from v in reversed graph)
+  val backward: Map<V, Set<V>> = reversed().let { it.vertices.associateWith { v -> it.transitiveClosure(setOf(v)) } }
+
+  // For every pair (p, q), collect all vertices r that lie on some path p ->* r ->* q
+  vertices.flatMap { p -> vertices.map { q -> Pair(Pair(p, q), (forward[p]!! intersect backward[q]!!)) } }
+    .filter { it.second.isNotEmpty() }.toMap()
+}
+
 val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>.degMap: Map<V, Int>     by cache { vertices.associateWith { it.neighbors.size } }
 val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>.edges: Set<E>           by cache { edgMap.values.flatten().toSet() }
 val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>.edgList: List<Π2<V, E>> by cache { vertices.flatMap { s -> s.outgoing.map { s to it } } }
@@ -216,6 +266,7 @@ val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IGraph<G, E, V>
 
 val cache = LRUCache<String, Any>()
 
+// If you see a JS error get_first_irdx8n_k, DEPTH is set incorrectly or something is funny with the stacktrace
 object PlatformVars { var PLATFORM_CALLER_STACKTRACE_DEPTH: Int = 3 }
 // This is somewhat of a hack and may break depending on the platform.
 // We do this because Kotlin Common has poor reflection capabilities.
@@ -312,10 +363,11 @@ val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IVertex<G, E, V
 val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IVertex<G, E, V>.neighbors: Set<V> by cache { outgoing.map { it.target }.toSet() }
 val <G: IGraph<G, E, V>, E: IEdge<G, E, V>, V: IVertex<G, E, V>> IVertex<G, E, V>.outdegree: Int get() = neighbors.size
 
+
 abstract class AGF<G, E, V> : IGF<G, E, V>
   where G : IGraph<G, E, V>, E : IEdge<G, E, V>, V : IVertex<G, E, V> {
-  override val deepHashCode: Int = Random.nextInt()
-  override fun hashCode() = deepHashCode
+  override val deepHashCode: Long = Random.nextLong()
+  override fun hashCode() = deepHashCode.toInt()
 }
 
 abstract class Graph<G, E, V>(override val vertices: Set<V> = setOf()) :

@@ -65,7 +65,7 @@ fun Σᐩ.carveSeams(toRemove: Regex = Regex("\\s{2,}")): Σᐩ =
   replace("  |  ", "    ")
     .lines().filter { it.isNotBlank() }.map { it.split('→') }.let { toMerge ->
     val minCols = toMerge.minOf { it.size }
-    val takeAway = (0 until minCols).map { toMerge.col(it).minOf { toRemove.find(it)!!.value.length } }
+    val takeAway = (0..<minCols).map { toMerge.col(it).minOf { toRemove.find(it)!!.value.length } }
     val subs = takeAway.map { List(it) { " " }.joinToString("") }
     toMerge.joinToString("\n", "\n") {
       it.mapIndexed { i, it -> if (i < minCols) it.replaceFirst(subs[i], "   ") else it }
@@ -97,6 +97,7 @@ fun <T> multisetManhattanDistance(q1: List<T>, q2: List<T>): Int {
 }
 
 fun String.removeEpsilon() = tokenizeByWhitespace().filter { it != "ε" }.joinToString(" ")
+fun String.stripStub() = substring(1, length - 1) // A stub is a token like <...> enclosing an NT
 
 // Intersperses "" in between every token in a list of tokens
 fun List<Σᐩ>.intersperse(i: Int = 1, tok: Σᐩ = "", spacer: List<Σᐩ> = List(i) { tok }): List<Σᐩ> =

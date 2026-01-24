@@ -49,7 +49,7 @@
   %
   \begin{abstract}
     We introduce a new technique for correcting syntax errors in arbitrary context-free languages. Our work stems from the observation that syntax errors with a small repair typically have very few unique small repairs, which can usually be enumerated up to a small edit distance then quickly reranked. We place a heavy emphasis on precision: the enumerated set must contain every possible repair within a few edits and no invalid repairs. To do so, we construct a grammar representing the language intersection between a Levenshtein automaton and a context-free grammar, then decode it in order of likelihood.
-    \keywords{Error correction \and CFL reachability \and Langauge games.}
+    \keywords{Error correction \and CFL reachability \and Language games.}
   \end{abstract}
 
 %\titlerunning{Abbreviated paper title}
@@ -150,7 +150,7 @@
   From the lexical string, we build an automaton that represents all possible strings within a certain edit distance. Then, we proceed to construct a synthetic grammar, recognizing all strings in the intersection of the programming language and the edit ball. Finally, this grammar is reduced to a normal form and decoded with the help of a statistical model to produce a list of suggested repairs.
 
   \begin{figure}[h!]
-    \includegraphics[width=\textwidth]{flow.pdf}\vspace{-1pt}
+    \includegraphics[width=\textwidth]{flow}\vspace{-1pt}
     \caption{Simplified dataflow. Given a grammar and broken code fragment, we create an automaton generating the language of small edits, then construct a grammar representing the intersection of the two languages. This grammar can be converted to a finite automaton, determinized, then decoded to produce a list of repairs.}\label{fig:arch_simp}
   \end{figure}
 
@@ -206,8 +206,8 @@
     \draw [->] (30) edge[bend left=10, left] node[shift={(-0.1cm,0cm)}]{\tiny{$\texttt{(}$}} (31);
     \draw [->] (30) edge[bend right=10, right] node{\tiny{$\texttt{)}$}} (31);
 
-    \draw [->, blue] (00) edge[bend right=11,below] node[shift={(0.4cm,0.9cm)}]{$\texttt{)}$}    (21);
-    \draw [->, blue] (10) edge[bend right=11,below] node[shift={(0.4cm,0.9cm)}]{$\texttt{)}$}    (31);
+    \draw [->, blue] (00) edge[bend right=11,below] node[shift={(0.4cm,0.9cm)}]{$\texttt{)}$} (21);
+    \draw [->, blue] (10) edge[bend right=11,below] node[shift={(0.4cm,0.9cm)}]{$\texttt{)}$} (31);
     \node[align=center, yshift=2em, xshift=-1cm] (title) at (current bounding box.north) {Original Levenshtein automaton};
   \end{tikzpicture}
   }
@@ -267,11 +267,11 @@ So far, the intersection grammar now contains the following productions:\vspace{
 
 \begin{table}[H]
   \begin{tabular}{cc|ccccccccccccc}
-    $\sqrt{\phantom{S}}$ & & & & & & $\hat\uparrow$ & \\\hline
+   $\sqrt{\phantom{S}}$ & & & & & & $\hat\uparrow$ & \\\hline
     $S \rightarrow q_{00}Sq_{20}$ & & & $q_{00}Rq_{01} \rightarrow \texttt{)}$ & & $q_{10}Lq_{11} \rightarrow \texttt{(}$ & & $q_{20}Rq_{21} \rightarrow \texttt{)}$ & & $q_{01}Lq_{11} \rightarrow \texttt{(}$ \\
     $S \rightarrow q_{00}Sq_{30}$ & & & $q_{00}Rq_{11} \rightarrow \texttt{)}$ & & $q_{10}Lq_{21} \rightarrow \texttt{(}$ & & $q_{20}Rq_{31} \rightarrow \texttt{)}$ & & $q_{11}Rq_{21} \rightarrow \texttt{)}$ \\
     $S \rightarrow q_{00}Sq_{31}$ & & & $q_{00}Lq_{10} \rightarrow \texttt{(}$ & & $q_{10}Rq_{20} \rightarrow \texttt{)}$ & & $q_{20}Lq_{30} \rightarrow \texttt{(}$ & & $q_{21}Rq_{31} \rightarrow \texttt{)}$ \\
-                                  & & & $q_{30}Lq_{31} \rightarrow \texttt{(}$ & & $q_{10}Rq_{31} \rightarrow \texttt{)}$ & & $q_{30}Rq_{31} \rightarrow \texttt{)}$ & & $q_{00}Rq_{21} \rightarrow \texttt{)}$
+                        & & & $q_{30}Lq_{31} \rightarrow \texttt{(}$ & & $q_{10}Rq_{31} \rightarrow \texttt{)}$ & & $q_{30}Rq_{31} \rightarrow \texttt{)}$ & & $q_{00}Rq_{21} \rightarrow \texttt{)}$
   \end{tabular}
 \end{table}\vspace{-8pt}
 
@@ -290,7 +290,7 @@ The final and most expensive rule of the BH construction, $\Join$, stipulates: f
 %
 %Now, when considering the triple $q_{10}Iq_{21}$, we know that states $q_{10}, q_{21}$ have paths ranging from length 1 to 2, and the nonterminal $I$ can be no shorter than 3 terminals. Therefore $I$ is incompatible with $q_{10}, q_{21}$ by length, as is any synthetic production containing it.
 
-In Sec.~\ref{sec:lev_bh}, we will consider a refinement to the $\Join$ rule which eliminates many impossible productions from BH intersection grammars by a sound overapproximation to the Parikh image. Aggressively pruning synthetic productions from $G_\cap$ by (1) nominalizing the Levenshtein automaton and (2) refining the $\Join$ rule, are key insights to unlocking the full potential of the Bar-Hillel construction and scaling up this technique to handle real-world program repair scenarios.
+In Sec.~\ref{sec:lev_bh}, we will consider a refinement to the $\Join$ rule which eliminates many impossible productions from BH intersection grammars by a sound overapproximation to the Parikh image. Aggressively pruning synthetic productions from $G_\cap$ by (1) nominalizing the Levenshtein automaton and (2) refining the $\Join$ rule are key insights to unlocking the full potential of the Bar-Hillel construction and scaling up this technique to handle real-world program repair scenarios.
 
   \clearpage\section{Problem statement}\label{sec:problem}
 
@@ -767,29 +767,29 @@ First, we generate a synthetic grammar representing the intersection between the
   \begin{align*}
     M_0=
     \begin{pNiceMatrix}[nullify-dots,xdots/line-style=loosely dotted]
-      \varnothing & \hat\sigma_1 & \varnothing & \Cdots & \varnothing \\
-      \Vdots      & \Ddots       & \Ddots      & \Ddots & \Vdots\\
-                  &              &             &        & \varnothing\\
+      \varnothing & \hat\sigma_1 & \varnothing & \Cdots & \varnothing  \\
+      \Vdots      & \Ddots       & \Ddots      & \Ddots & \Vdots       \\
+                  &              &             &        & \varnothing  \\
                   &              &             &        & \hat\sigma_n \\
       \varnothing & \Cdots       &             &        & \varnothing
     \end{pNiceMatrix} &\Rightarrow
     \begin{pNiceMatrix}[nullify-dots,xdots/line-style=loosely dotted]
-      \varnothing & \hat\sigma_1 & \Lambda & \Cdots & \varnothing \\
-      \Vdots      & \Ddots       & \Ddots  & \Ddots & \Vdots\\
-                  &              &         &        & \Lambda\\
-                  &              &         &        & \hat\sigma_n \\
-      \varnothing & \Cdots       &         &        & \varnothing
+      \varnothing & \hat\sigma_1 & \Lambda     & \Cdots & \varnothing  \\
+      \Vdots      & \Ddots       & \Ddots      & \Ddots & \Vdots       \\
+                  &              &             &        & \Lambda      \\
+                  &              &             &        & \hat\sigma_n \\
+      \varnothing & \Cdots       &             &        & \varnothing
     \end{pNiceMatrix} &\Rightarrow \ldots \Rightarrow M_\infty =
     \begin{pNiceMatrix}[nullify-dots,xdots/line-style=loosely dotted]
-      \varnothing & \hat\sigma_1 & \Lambda & \Cdots & \Lambda^*_\sigma\\
-      \Vdots      & \Ddots       & \Ddots  & \Ddots & \Vdots\\
-                  &              &         &        & \Lambda\\
-                  &              &         &        & \hat\sigma_n \\
-      \varnothing & \Cdots       &         &        & \varnothing
+      \varnothing & \hat\sigma_1 & \Lambda     & \Cdots & \Lambda^*_\sigma \\
+      \Vdots      & \Ddots       & \Ddots      & \Ddots & \Vdots           \\
+                  &              &             &        & \Lambda          \\
+                  &              &             &        & \hat\sigma_n     \\
+      \varnothing & \Cdots       &             &        & \varnothing
     \end{pNiceMatrix}
   \end{align*}
 
-  Once obtained, the proposition $[S \in \Lambda^*_\sigma]$ decides language membership, i.e., $[\sigma \in \mathcal{L}(\mathcal{G})]$~\footnote{Hereinafter, we use Iverson brackets to denote the indicator function of a predicate with free variables, i.e., $[P] \Leftrightarrow \mathds{1}(P)$.}. So far, this procedure is essentially the textbook CYK algorithm in a linear algebraic notation~\cite{goodman1999semiring}.
+  Once obtained, the proposition $[S \in \Lambda^*_\sigma]$ decides language membership, i.e., $[\sigma \in \mathcal{L}(G)]$~\footnote{Hereinafter, we use Iverson brackets to denote the indicator function of a predicate with free variables, i.e., $[P] \Leftrightarrow \mathds{1}(P)$.}. So far, this procedure is essentially the textbook CYK algorithm in a linear algebraic notation~\cite{goodman1999semiring}.
 
   This procedure can be lifted to the domain of strings containing free variables, which we call the \textit{porous completion problem}. In this case, the fixpoint is characterized by a system of language equations, whose solutions are the set of all sentences consistent with the template.
 
@@ -805,53 +805,53 @@ First, we generate a synthetic grammar representing the intersection between the
     \hline
     & $2^V$ & $\mathbb{Z}_2^{|V|}$ & $\mathbb{Z}_2^{|V|}\rightarrow\mathbb{Z}_2^{|V|}$\\\hline
     $M_0$ & \begin{pmatrix}
-              \phantom{V} & \tiny{\{N\}} &         &             \\
-              &              & \{N,O\} &             \\
-              &              &         & \{N,O\} \\
-              &              &         &
+              \phantom{V} & \tiny{\{N\}} &              &              \\
+                          &              & \{N,O\}      &              \\
+                          &              &              & \{N,O\}      \\
+                          &              &              &
     \end{pmatrix} & \begin{pmatrix}
-                      \phantom{V} & \ws\bs\ws\ws &              &              \\
-                      &              & \ws\bs\bs\ws &              \\
-                      &              &              & \ws\bs\bs\ws \\
-                      &              &              &
+              \phantom{V} & \ws\bs\ws\ws &              &              \\
+                          &              & \ws\bs\bs\ws &              \\
+                          &              &              & \ws\bs\bs\ws \\
+                          &              &              &
     \end{pmatrix} & \begin{pmatrix}
-                      \phantom{V} & V_{0, 1} &          &          \\
-                      &          & V_{1, 2} &          \\
-                      &          &          & V_{2, 3} \\
-                      &          &          &
+              \phantom{V} & V_{0, 1}     &              &              \\
+                          &              & V_{1, 2}     &              \\
+                          &              &              & V_{2, 3}     \\
+                          &              &              &
     \end{pmatrix} \\\hline
     $M_1$ & \begin{pmatrix}
-              \phantom{V} & \tiny{\{N\}} & \varnothing &         \\
-              &              & \{N,O\}     & \{L\}   \\
-              &              &             & \{N,O\} \\
-              &              &             &
+              \phantom{V} & \tiny{\{N\}} & \varnothing  &              \\
+                          &              & \{N,O\}      & \{L\}        \\
+                          &              &              & \{N,O\}      \\
+                          &              &              &
     \end{pmatrix} & \begin{pmatrix}
-                      \phantom{V} & \ws\bs\ws\ws & \ws\ws\ws\ws &              \\
-                      &              & \ws\bs\bs\ws & \bs\ws\ws\ws \\
-                      &              &              & \ws\bs\bs\ws \\
-                      &              &              &
+              \phantom{V} & \ws\bs\ws\ws & \ws\ws\ws\ws &              \\
+                          &              & \ws\bs\bs\ws & \bs\ws\ws\ws \\
+                          &              &              & \ws\bs\bs\ws \\
+                          &              &              &
     \end{pmatrix} & \begin{pmatrix}
-                      \phantom{V} & V_{0, 1} & V_{0, 2} &          \\
-                      &          & V_{1, 2} & V_{1, 3} \\
-                      &          &          & V_{2, 3} \\
-                      &          &          &
+              \phantom{V} & V_{0, 1}     & V_{0, 2}     &              \\
+                          &              & V_{1, 2}     & V_{1, 3}     \\
+                          &              &              & V_{2, 3}     \\
+                          &              &              &
     \end{pmatrix} \\\hline
     \begin{tabular}{@{}c@{}}$M_2$\\$=$\\$M_\infty$\end{tabular} & \begin{pmatrix}
-                   \phantom{V} & \tiny{\{N\}} & \varnothing & \{S\}   \\
-                   &              & \{N,O\}     & \{L\}   \\
-                   &              &             & \{N,O\} \\
-                   &              &             &
+              \phantom{V} & \tiny{\{N\}} & \varnothing  & \{S\}        \\
+                          &              & \{N,O\}      & \{L\}        \\
+                          &              &              & \{N,O\}      \\
+                          &              &              &
     \end{pmatrix} & \begin{pmatrix}
-                      \phantom{V} & \ws\bs\ws\ws & \ws\ws\ws\ws & \ws\ws\ws\bs \\
-                      &              & \ws\bs\bs\ws & \bs\ws\ws\ws \\
-                      &              &              & \ws\bs\bs\ws \\
-                      &              &              &
+              \phantom{V} & \ws\bs\ws\ws & \ws\ws\ws\ws & \ws\ws\ws\bs \\
+                          &              & \ws\bs\bs\ws & \bs\ws\ws\ws \\
+                          &              &              & \ws\bs\bs\ws \\
+                          &              &              &
     \end{pmatrix} & \begin{pmatrix}
-                      \phantom{V} & V_{0, 1} & V_{0, 2} & V_{0, 3} \\
-                      &          & V_{1, 2} & V_{1, 3} \\
-                      &          &          & V_{2, 3} \\
-                      &          &          &
-    \end{pmatrix}\\\hline
+              \phantom{V} & V_{0, 1}     & V_{0, 2}     & V_{0, 3}     \\
+                          &              & V_{1, 2}     & V_{1, 3}     \\
+                          &              &              & V_{2, 3}     \\
+                          &              &              &
+    \end{pmatrix} \\\hline
   \end{tabular}\\
   }
   \end{small}
@@ -1199,7 +1199,7 @@ For example, let us return to the example given in \S~\ref{sec:example}, where w
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\textwidth]{exampleDFA.pdf}
+  \includegraphics[width=0.9\textwidth]{exampleDFA}
   \caption{Minimal DFA recognizing the language $L(\footnotesize{\texttt{NAME = NAME . NAME ( NUM : , NUM : )}}, 2) \cap \ell_\textsc{Python}$.}
   \label{fig:exampleDFA}
 \end{figure}
@@ -1423,7 +1423,7 @@ We address \textbf{RQ 1} in \S~\ref{sec:rq1} by analyzing the distribution of na
 
   By default, Tidyparse uses the DFA decoder (Alg. 3) for all experiments, however, we also include a comparison with a na\"ive rejection-based edit sampler, as well as enumerative sampling with PCFG reranking (Alg. 1) and n-gram reranking (Alg. 2) in our ablation study (\S~\ref{sec:rq3}).
 
-  We compare our method against two external baselines, Seq2Parse and Break-It-Fix-It (BIFI)~\cite{yasunaga2021break} on a single test set. This dataset~\cite{wong2019syntax} consists of 20k naturally-occurring pairs of Python errors and their corresponding human fixes from StackOverflow, and is used to compare the precision of each method at blind recovery of the ground truth repair across varying edit distances, snippet lengths and latency cutoffs. We preprocess all source code by filtering for broken-fixed snippet pairs shorter than 80 tokens and fewer than five Levenshtein edits apart, whose broken and fixed form is accepted and rejected, respectively, by the Python 3.8.11 parser. We then balance the dataset by sampling an equal number of repairs from each length and Levenshtein edit distance.
+  We compare our method against two external baselines, Seq2Parse and Break-It-Fix-It (BIFI)~\cite{yasunaga2021break} on a single test set. This dataset~\cite{wong2019syntax} consists of 20k naturally-occurring pairs of Python errors and their corresponding human fixes from StackOverflow, and is used to compare the precision of each method at blind recovery of the ground truth repair across varying edit distances, snippet lengths and latency cutoffs. We preprocess all source code by filtering for broken-fixed snippet pairs shorter than 80 tokens and fewer than five Levenshtein edits apart, whose broken and fixed form is rejected and accepted, respectively, by the Python 3.8.11 parser. We then balance the dataset by sampling an equal number of repairs from each length and Levenshtein edit distance.
 
 %  In our synthetic experiments, we apply the pretrained BIFI breaker to synthetically corrupt Python snippets from the BIFI good code test set, using the clean source as the ground truth repair, and filter broken-fixed snippet pairs by the same criteria.
 
@@ -1659,14 +1659,14 @@ We address \textbf{RQ 1} in \S~\ref{sec:rq1} by analyzing the distribution of na
   Next, we measure the precision at various ranking cutoffs and wall-clock timeouts. Our method attains the same precision as Seq2Parse and BIFI for 1-edit repairs at comparable latency, however Tidyparse takes longer to attain the same precision for 2- and 3-edit repairs. BIFI and Seq2Parse both have subsecond single-shot latency but are neural models trained on a much larger dataset.
 
   \begin{figure}[h!]
-%    \resizebox{.19\textwidth}{!}{\input{bar_hillel_repair.tex}}
+%    \resizebox{.19\textwidth}{!}{\input{bar_hillel_repair}}
     \resizebox{.24\textwidth}{!}{\input{bar_hillel_repair_1}}
     \resizebox{.24\textwidth}{!}{\input{bar_hillel_repair_2}}
     \resizebox{.24\textwidth}{!}{\input{bar_hillel_repair_3}}
     \resizebox{.24\textwidth}{!}{\input{bar_hillel_repair_4}}
 %    \resizebox{.24\textwidth}{!}{\input{bar_hillel_repair_5}}
-%\resizebox{.3\textwidth}{!}{\input{repair1_plot.tex}}
-%\resizebox{.307\textwidth}{!}{\input{repair2_plot.tex}}
+%\resizebox{.3\textwidth}{!}{\input{repair1_plot}}
+%\resizebox{.307\textwidth}{!}{\input{repair2_plot}}
     \caption{Human repair benchmarks. Note the y-axis across different edit distance plots has varying ranges. The red line indicates Seq2Parse and the orange line indicates BIFI's Precision@1 on the same repairs.}\label{fig:human}
   \end{figure}
 
@@ -1848,7 +1848,7 @@ A popular solution to k-best decoding in the NLP literature is a technique calle
 
   An alternate line of work originates from combinatorics~\cite{hickey1983uniform, gore1997quasi} and Boltzmann sampling~\cite{duchon2004boltzmann}, which constructs a generating function for the language and samples it uniformly. Unlike our method, distinctness or convergence guarantees for arbitrary finite CFLs are not provided.
 
-  Another approach would be to use MCMC or sequential Monte Carlo (SMC) to steer a transformer-based LLM, as proposed by Lew et al.~\cite{lew2023sequential}. This technique shows promise for constrained sampling from LLMs, and could be adapted to improve sample efficiency. The downside is that distinct sampling an LLM is unclear how to do properly, being a fundamentally non-Markovian process. One solution proposed by Shi and Bieber~\cite{shi2020incremental} assumes trace injectivity and constructs a trie, however their solution is not stateless and can introduce a significant latency overhead.
+  Another approach would be to use MCMC or sequential Monte Carlo (SMC) to steer a transformer-based LLM, as proposed by Lew et al.~\cite{lew2023sequential}. This technique shows promise for constrained sampling from LLMs, and could be adapted to improve sample efficiency. The downside is that distinctly sampling an LLM is unclear how to do properly, being a fundamentally non-Markovian process. One solution proposed by Shi and Bieber~\cite{shi2020incremental} assumes trace injectivity and constructs a trie, however their solution is not stateless and can introduce a significant latency overhead.
 
   Our approach is complementary to existing work in constrained decoding. The bijection proposed in Eq.~\ref{eq:pairing} guarantees that all repairs are well-formed and converge linearly to the exact top-k maximum likelihood samples. This method is completely stateless and can be used to enumerate a bounded Levenshtein ball with linear parallelization speedup. Alternately, in the case of approximate ranked repair over a very large sample space, this technique can be adapted to sample with high probability a representative subset of the most likely sentences in a finite but large PCFG.
 
@@ -1856,7 +1856,7 @@ A popular solution to k-best decoding in the NLP literature is a technique calle
 
   More recently, probabilistic repair techniques have been introduced using neural models to predict the most likely correction~\cite{allamanis2021self, chirkova2021empirical, drain2021generating}. These approaches typically employ large language models (LLMs) and treat the problem as a sequence-to-sequence transformation. While capable of generating natural repairs, these models are susceptible to misgeneralization, costly to train, and challenging to customize thereafter. Furthermore, the generated repairs are not necessarily sound without additional filtering, and we observe the released models often hallucinate false positive repairs.
 
-  In particular, two papers stand out being closely related to our own: Break-It-Fix-It (BIFI)~\cite{yasunaga2021break} and Seq2Parse~\cite{sakkas2022seq2parse}. BIFI adapts techniques from semi-supervised learning to generate synthetic errors in clean code and fixes them. This reduces the amount of pairwise training data, but tends to generalize poorly to lengthy or out-of-distribution repairs. Seq2Parse combines a transformer-based model with an augmented version of the Early parser to suggest error rules, but only suggests a single repair. Our work differs from both in that we suggest multiple repairs at much higher precision, do not require a pairwise repair dataset, and can fix syntax errors in any language with a well-defined grammar. We note our approach is complementary to existing work in neural program repair, and may be used to generate synthetic repairs for training or employ an LLM for ranking.
+  In particular, two papers stand out being closely related to our own: Break-It-Fix-It (BIFI)~\cite{yasunaga2021break} and Seq2Parse~\cite{sakkas2022seq2parse}. BIFI adapts techniques from semi-supervised learning to generate synthetic errors in clean code and fixes them. This reduces the need for pairwise training data, but tends to generalize poorly to lengthy or out-of-distribution repairs. Seq2Parse combines a transformer-based model with an augmented version of the Early parser to suggest error rules, but only suggests a single repair. Our work differs from both in that we suggest multiple repairs at much higher precision, do not require a pairwise repair dataset, and can fix syntax errors in any language with a well-defined grammar. We note our approach is complementary to existing work in neural program repair, and may be used to generate synthetic repairs for training or employ an LLM for ranking.
 
   Recent work by Merrill et al.~\cite{merrill2022saturated} and Chiang et al.~\cite{chiang2023tighter} suggest that the issue with generalization may be more foundational: transformer-based language models, a popular class of neural language models used in probabilistic program repair, are fundamentally less expressive than context-free grammars, which formally describe the syntax of most programming languages. This suggests such models, despite their useful approximation properties, are ill-suited for the task of end-to-end syntax repair. Yet, they may still be useful for resolving ambiguity between valid repairs of differing likelihood or searching a large sample space for the most likely repair.
 

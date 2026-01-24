@@ -3,6 +3,8 @@
 package ai.hypergraph.kaliningraph.parsing
 
 import ai.hypergraph.kaliningraph.*
+import ai.hypergraph.kaliningraph.automata.FSA
+import ai.hypergraph.kaliningraph.automata.GRE
 import ai.hypergraph.kaliningraph.sampling.*
 import ai.hypergraph.kaliningraph.tensor.*
 import ai.hypergraph.kaliningraph.types.*
@@ -46,10 +48,59 @@ private fun List<Σᐩ>.pad3(): List<Σᐩ> =
 fun CFG.isValid(str: Σᐩ): Bln = isValid(str.tokenizeByWhitespace())
 fun CFG.isValid(str: List<Σᐩ>): Bln =
   if (str.size == 1) checkUnitWord(str.first()).isNotEmpty()
-  else initialUTBMatrix(str.pad3()).seekFixpoint().diagonals.last()[0]
-    //.also { it.forEachIndexed { r, d -> d.forEachIndexed { i, it -> println("$r, $i: ${toNTSet(it)}") } } }
-    //.also { println("Last: ${it.joinToString(",") {if (it) "1" else "0"}}") }
-    .let { corner -> corner[bindex[START_SYMBOL]] }
+//  else initialUTBMatrix(str.pad3()).seekFixpoint().diagonals.last()[0][0]
+  else {
+    val dp = Array(str.size + 1) { Array(str.size + 1) { BooleanArray(nonterminals.size) { false } } }
+    str.map {
+//      if (it != "_" && tmMap[it] == null) println("What was this? \"$it\" / ${str.joinToString(" ")}")
+      if (it == "_") (0..<nonterminals.size).toList()
+      else if (it !in tmMap) return false
+      else tmToVidx[tmMap[it]!!] }.forEachIndexed { i, it -> it.forEach { vidx -> dp[i][i+1][vidx] = true } }
+
+     for (dist: Int in 0..<dp.size) {
+       for (iP: Int in 0..<dp.size - dist) {
+         val p = iP
+         val q = iP + dist
+         val appq = p..q
+         for ((A: Int, indexArray: IntArray) in vindex.withIndex()) {
+           outerloop@for(j: Int in 0..<indexArray.size step 2) {
+             val B = indexArray[j]
+             val C = indexArray[j + 1]
+             for (r in appq)
+               if (dp[p][r][B] && dp[r][q][C]) {
+                 dp[p][q][A] = true
+                 break@outerloop
+               }
+           }
+         }
+       }
+     }
+    dp[0][str.size][bindex[START_SYMBOL]]
+  }
+
+// Differs only by the JOIN\otimes operation.
+// This strategy only wins over child-enumeration under low ambiguity.
+// If the number of child pairs is high, better to just loop over grammar
+fun CFG.isValidAlt(str: List<Σᐩ>): Bln =
+  if (str.size == 1) checkUnitWord(str.first()).isNotEmpty()
+  else {
+    val dp = Array(str.size + 1) { Array(str.size + 1) { KBitSet(nonterminals.size) } }
+    str.map {
+      if (it == "_" || tmMap[it] == null) (0..<nonterminals.size).toList()
+      else if (it !in tmMap) return false
+      else tmToVidx[tmMap[it]!!] }.forEachIndexed { i, it -> it.forEach { vidx -> dp[i][i+1].set(vidx) } }
+
+    for (dist: Int in 0..<dp.size) {
+      for (iP: Int in 0..<dp.size - dist) {
+        val p = iP
+        val q = iP + dist
+        val appq = p..q
+        for (r in appq) for (lt in dp[p][r].toList()) for (rt in dp[r][q].toList())
+          bimap.R2LHSI[lt][rt].forEach { dp[p][q].set(it) }
+      }
+    }
+    dp[0][str.size][bindex[START_SYMBOL]]
+  }
 
 fun CFG.corner(str: Σᐩ) =
  solveFixedpoint(str.tokenizeByWhitespace())[0].last().map { it.root }.toSet()
@@ -57,6 +108,7 @@ fun CFG.corner(str: Σᐩ) =
 
 fun CFG.parseForest(str: Σᐩ): Forest = solveFixedpoint(str.tokenizeByWhitespace())[0].last()
 fun CFG.parseTable(str: Σᐩ): TreeMatrix = solveFixedpoint(str.tokenizeByWhitespace())
+fun CFG.parseTableBln(str: List<Σᐩ>): FreeMatrix<Blns> = initialUTBMatrix(str).seekFixpoint().toFullMatrix()
 
 fun CFG.parse(
   tokens: List<Σᐩ>,
@@ -72,10 +124,10 @@ fun CFG.solveFixedpoint(
 // Returns first valid whole-parse tree if the string is syntactically valid, and if not,
 // a sequence of partial trees ordered by the length of the substring that can be parsed.
 fun CFG.parseWithStubs(s: Σᐩ): Pair<Forest, List<Tree>> =
-  solveFixedpoint(s.tokenizeByWhitespace()).toUTMatrix().diagonals.asReversed().let {
-    it[0][0].filter { it.root == START_SYMBOL }.map { it.denormalize() }.toSet() to
-      it.flatten().flatten().map { it.denormalize() }
-  }
+  initialUTMatrix(s.tokenizeByWhitespace()).seekFixpoint().diagonals.asReversed().let {
+      it[0][0].filter { it.root == START_SYMBOL }.map { it.denormalize() }.toSet() to
+        it.flatten().flatten().map { it.denormalize() }
+    }
 
 fun CFG.parseInvalidWithMaximalFragments(s: Σᐩ): List<Tree> =
   parseWithStubs(s).second.fold(setOf<Tree>()) { acc, t ->
@@ -145,16 +197,15 @@ fun fastJoin(/**[vindex]*/vidx: Array<ℤⁿ>, left: Blns, right: Blns): Blns {
 }
 
 fun <T> fastGenericJoin(
-  /**[vindex]*/vidx: Array<ℤⁿ>, strMap: List<Σᐩ>,
+  /**[vindex]*/vidx: Array<ℤⁿ>,
   left: List<T?>, right: List<T?>,
-  t: (List<Pair<T, T>>, Σᐩ) -> T
+  t: (List<Pair<T, T>>) -> T
 ): List<T?> {
   if (left.isEmpty() || right.isEmpty()) return listOf()
 
   val result = MutableList<T?>(vidx.size) { null }
   for ((i, indexArray) in vidx.withIndex()) {
     var j = 0
-    val rt = strMap[i]
     val ls = mutableListOf<Pair<T, T>>()
     while (j < indexArray.size) {
       val (l, r) = left[indexArray[j]] to right[indexArray[j + 1]]
@@ -162,7 +213,7 @@ fun <T> fastGenericJoin(
       j += 2
     }
 
-    if (ls.isNotEmpty()) result[i] = t(ls, rt)
+    if (ls.isNotEmpty()) result[i] = t(ls)
   }
 
   return result
@@ -199,11 +250,11 @@ fun ptreeUnion(left: List<PTree?>, right: List<PTree?>): List<PTree?> =
   }
 
 val CFG.bitwiseAlgebra: Ring<Blns> by cache {
-  vindex.let {
+  vindex.let { vi ->
     Ring.of(
       nil = BooleanArray(nonterminals.size) { false },
       plus = { x, y -> union(x, y) },
-      times = { x, y -> fastJoin(it, x, y) }
+      times = { x, y -> fastJoin(vi, x, y) },
     )
   }
 }
@@ -213,7 +264,9 @@ val CFG.ptreeListAlgebra: Ring<List<PTree?>> by cache {
     Ring.of(
       nil = List(nonterminals.size) { null },
       plus = { x, y -> ptreeUnion(x, y) },
-      times = { x, y -> fastGenericJoin(it, bindex.indexedNTs, x, y) { ls, rt -> PTree(rt, ls) } }
+      times = { x, y ->
+        fastGenericJoin(it, x, y) { ls -> PTree("", ls) }
+      }
     )
   }
 }
@@ -251,12 +304,62 @@ fun Σᐩ.isNonterminalStubIn(CJL: CJL): Bln = CJL.cfgs.map { isNonterminalStubI
 fun Σᐩ.containsNonterminal(): Bln = Regex("<[^\\s>]*>") in this
 
 // Converts tokens to UT matrix via constructor: σ_i = { A | (A -> w[i]) ∈ P }
-fun CFG.initialMatrix(str: List<Σᐩ>): TreeMatrix =
+fun CFG.initialMatrix(
+  str: List<Σᐩ>,
+  bmp: BiMap = bimap,
+  unitReach: Map<Σᐩ, Set<Σᐩ>> = originalForm.unitReachability
+): TreeMatrix =
   FreeMatrix(makeForestAlgebra(), str.size + 1) { i, j ->
     if (i + 1 != j) emptySet()
+    else if (str[j - 1] == HOLE_MARKER)
+      unitReach.values.flatten().toSet().map { root ->
+        bmp[root].filter { it.size == 1 }.map { it.first() }.filter { it in terminals }
+          .map { Tree(root = root, terminal = it, span = i..<(i + 1)) }
+      }.flatten().toSet()
     else bimap[listOf(str[j - 1])].map {
-      Tree(root = it, terminal = str[j - 1], span = (j - 1) until j)
+      Tree(root = it, terminal = str[j - 1], span = (j - 1)..<j)
     }.toSet()
+  }
+
+typealias GRES = List<GRE?>
+
+fun CFG.makeGRESAlgebra(): Ring<GRES> =
+  Ring.of(// Not a proper ring, but close enough.
+    // 0 = ∅
+    nil = listOf(),
+    // x + y = x ∪ y
+    plus = { x, y ->
+      if (x.isEmpty()) y else if (y.isEmpty()) x
+      else x.zip(y) { a, b ->
+        if (a == null) b
+        else if (b == null) a
+        else a + b
+      }
+    },
+    // x · y = { A0 | A1 ∈ x, A2 ∈ y, (A0 -> A1 A2) ∈ P }
+    times = { x, y -> if (x.isEmpty() || y.isEmpty()) emptyList() else greJoin(x, y) }
+  )
+
+fun CFG.greJoin(left: GRES, right: GRES): GRES =
+  vindex.map { lrs ->
+    val pairs = mutableListOf<GRE>()
+    for (i in 0..<lrs.size step 2) {
+      val left = (left[lrs[i]])
+      val right = (right[lrs[i + 1]])
+      if (left != null && right != null)
+        pairs += left * right
+    }
+    if (pairs.isEmpty()) null else GRE.CUP(*pairs.toTypedArray())
+  }
+
+fun CFG.initialGREMatrix(str: List<Σᐩ>): FreeMatrix<GRES> =
+  FreeMatrix(makeGRESAlgebra(), str.size + 1) { i, j ->
+    if (i + 1 != j) listOf<GRE>()
+    else if (str[j - 1] == HOLE_MARKER || str[j - 1] !in tmMap)
+      List(nonterminals.size) { GRE.SET(KBitSet(terminals.size).apply { setAll() }) }
+    else bimap[listOf(str[j - 1])].map { nt ->
+      GRE.SET(KBitSet(terminals.size).apply { set(tmMap[str[j - 1]]!!) })
+    }
   }
 
 fun CFG.initialUTBMatrix(
@@ -266,7 +369,8 @@ fun CFG.initialUTBMatrix(
 ): UTMatrix<Blns> =
   UTMatrix(
     ts = tokens.map { it ->
-      bmp[listOf(it)].let { nts -> allNTs.map { it in nts } }.toBooleanArray()
+      if (it == HOLE_MARKER) BooleanArray(nonterminals.size) { true }
+      else bmp[listOf(it)].let { nts -> allNTs.map { it in nts } }.toBooleanArray()
     }.toTypedArray(),
     algebra = bitwiseAlgebra
   )
@@ -279,10 +383,10 @@ fun CFG.initialUTMatrix(
   UTMatrix(
     ts = tokens.mapIndexed { i, terminal ->
       if (terminal == HOLE_MARKER)
-        unitReach.values.flatten().toSet().map { root ->
+        unitReach.values.flatten().toSet().flatMap { root ->
           bmp[root].filter { it.size == 1 }.map { it.first() }.filter { it in terminals }
             .map { Tree(root = root, terminal = it, span = i until (i + 1)) }
-        }.flatten().toSet()
+        }.toSet()
       else bmp[listOf(terminal)].map { Tree(root = it, terminal = terminal, span = i until (i + 1)) }.toSet()
     }.toTypedArray(),
     algebra = makeForestAlgebra()

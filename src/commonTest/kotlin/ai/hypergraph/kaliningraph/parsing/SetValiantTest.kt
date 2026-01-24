@@ -3,10 +3,14 @@ package ai.hypergraph.kaliningraph.parsing
 import Grammars
 import Grammars.toyArith
 import ai.hypergraph.kaliningraph.*
+import ai.hypergraph.kaliningraph.types.*
 import ai.hypergraph.kaliningraph.repair.vanillaS2PCFG
+import ai.hypergraph.kaliningraph.tensor.rows
 import ai.hypergraph.kaliningraph.tensor.seekFixpoint
 import ai.hypergraph.kaliningraph.types.π2
 import kotlinx.datetime.Clock
+import kotlin.math.ceil
+import kotlin.math.log2
 import kotlin.random.Random
 import kotlin.test.*
 import kotlin.time.*
@@ -15,6 +19,32 @@ import kotlin.time.*
 ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.SetValiantTest"
 */
 class SetValiantTest {
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.SetValiantTest.testCompleteness"
+*/
+  @Test
+  fun testCompleteness() {
+    val g = Grammars.toyArith
+    val sols = g.enumSeq("_ + _".tokenizeByWhitespace()).toSet()
+
+    val all = g.terminals.filter { it.all { it.isLetterOrDigit() && it.code < 128 } }
+      .toSet().let { it * it }.map { (a, b) -> "$a + $b" }.toSet()
+
+    assertEquals(all, sols)
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.SetValiantTest.testStressRecognizer"
+*/
+  @Test
+  fun testStressRecognizer() {
+    val g = Grammars.seq2parsePythonVanillaCFG
+    g.sliceSample(20).take(10000).forEach {
+      assertTrue(it.matches(g))
+      assertFalse(it.tokenizeByWhitespace().dropLastWhile { it == "DEDENT" || it == "NEWLINE" }.matches(g))
+    }
+  }
+
 /*
 ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.SetValiantTest.testSimpleGrammar"
 */
@@ -336,7 +366,7 @@ class SetValiantTest {
     val holExpr = "_ _ _ _"
 
     measureTime {
-      val solutions = Grammars.ocamlCFG.solve(holExpr, levMetric("( false curry )"))
+      val solutions = Grammars.ocamlCFG.solve(holExpr, levAndLenMetric("( false curry )"))
       println("Found: ${solutions.size} unique solutions")
       solutions.forEach { println(it); assertTrue("$it was invalid!") { Grammars.ocamlCFG.isValid(it) } }
     }.also { println("Finished in ${it.inWholeMilliseconds}ms.") }
@@ -385,19 +415,49 @@ class SetValiantTest {
   @ExperimentalTime
   @Test
   fun testUTMRepresentationEquivalence() {
-    with("""P -> ( P ) | P P | ε""".parseCFG()) {
-      val str = "( ( ) ( ) ) ( ) ( ( ( ) ) ( ) ) ( ( ( ) ) ) ( ) ( ) ( )".tokenizeByWhitespace()
-      val slowTransitionFP =  measureTimedValue {
-        initialMatrix(str).seekFixpoint(succ={it + it * it})
-      }.also { println("Slow transition: ${it.duration.inWholeMilliseconds}") }.value
+    with(vanillaS2PCFG) {
+      println("SIZE: ${nonterminals.size}")
+      val str = "NAME = NAME ( NAME , NUMBER ) . NAME ( ) NEWLINE _ _ NAME . NAME NEWLINE NAME = STRING . NAME ( NAME for NAME in NAME if NAME . NAME ( ) ) NEWLINE NAME ( NAME ) NEWLINE".tokenizeByWhitespace()
+//  with("""P -> ( P ) | P P | ε""".parseCFG()) {
+//    val str = "( ( ) ( ) ) ( ) ( ( ( ) ) ( ) ) ( ( ( ) ) ) ( ) ( ) ( ) ( ( ) ( ) ) ( ) ( ( ) ( ) ) ( ) ( ( ) ( ) ) ( )".tokenizeByWhitespace()
+      val iter = ceil(log2(str.size.toDouble())).toInt() + 9
+      var i = 0
+      val slowTransitionFP = measureTimedValue {
+        initialMatrix(str).seekFixpoint(
+          succ = {
+            (it + it.squareUpperTriangular())
+//            .also { println("ITER=${i++}"); it.prettyPrint(); println() }
+           },
+//          stop = { i, _, _ -> i == iter }
+        )[0, str.size]
+      }.also { println("Slow transition: ${it.duration.inWholeMilliseconds}ms") }.value
+
+//      println(slowTransitionFP)
+
+      i = 0
       val fastTransitionFP = measureTimedValue {
-        initialUTMatrix(str).seekFixpoint().toFullMatrix()
+        initialUTMatrix(str).seekFixpoint(
+//          debug = { println("ITER=${i++}"); it.toFullMatrix().prettyPrint(); println() }
+        ).toFullMatrix()[0, str.size]
       }.also { println("Fast transition: ${it.duration.inWholeMilliseconds}ms") }.value
+
+//      println(fastTransitionFP)
+
+      measureTimedValue {
+        println(isValidAlt(str))
+      }.also { println("DP transition: ${it.duration.inWholeMilliseconds}ms") }.value
+
+      println("Length: ${str.size}")
 
       assertEquals(slowTransitionFP, fastTransitionFP)
     }
   }
 
+  fun TreeMatrix.prettyPrint() {
+    rows.forEach { row ->
+      println(row.joinToString(" ") { e -> if (e.isEmpty()) "  " else e.size.toString().padEnd(2) })
+    }
+  }
 /*
 ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.SetValiantTest.testHardestCFL"
 */
@@ -489,5 +549,39 @@ class SetValiantTest {
       pairs.map { (a, b) -> fastJoin(vidx, a, b) }
         .reduce { a, b -> union(a, b) }
     }.also { println("Merged a 10^6 bitvecs in ${it.inWholeMilliseconds}ms.") } // Should be ~5000ms
+  }
+
+  /*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.parsing.SetValiantTest.testEnumerativeCombinatorics"
+*/
+  @Test
+  fun testEnumerativeCombinatorics() {
+    // Dyck numbers
+    for (i in 4..16 step 2) {
+      val rep1 = Grammars.dyckUnambig.enumSeq(List(i) { "_" }).toSet()
+      print("" + rep1.size + ",")
+    }
+    println()
+    // Catalan numbers
+    // https://oeis.org/A000108
+    for (i in 4..16 step 2) {
+      val rep1 = Grammars.dyck.enumSeq(List(i) { "_" }).toSet()
+      print("" + rep1.size + ",")
+    }
+    println()
+    // Schröder numbers
+    // https://oeis.org/A006318/internal
+    for (i in 4..16 step 2) {
+      val rep1 = Grammars.dyck.startPTree(List(i) { "_" })
+      print("" + rep1!!.totalTrees + ",")
+    }
+    println()
+
+//    // Hmm
+//    val r1 = Grammars.dyckUnambig.enumSeq(List(14) { "_" }).toSet()
+//    val r2 = Grammars.dyck.enumSeq(List(14) { "_" }).toSet()
+//    println(r1.size)
+//    println(r2.size)
+//    ((r2 - r1).forEach { println("" + (it in Grammars.dyckUnambig.language) + "/" + (it in Grammars.dyck.language)) })
   }
 }

@@ -1,8 +1,11 @@
 package ai.hypergraph.kaliningraph.tensor
 
+import ai.hypergraph.kaliningraph.tensor.minus
 import ai.hypergraph.kaliningraph.types.*
+import kotlin.collections.component1
 import kotlin.math.*
 import kotlin.random.Random
+import kotlin.text.compareTo
 
 /**
  * Generic matrix which supports overloadable addition and multiplication
@@ -38,6 +41,11 @@ interface Matrix<T, A : Ring<T>, M : Matrix<T, A, M>> : SparseTensor<Π3<Int, In
       if (j <= i) algebra.nil
       else this@Matrix[i].drop(i + 1).take(j) dot this@Matrix.cols[j].drop(i + 1).take(j)
     })
+
+  fun squareAndAddUT() = new(numRows, numCols, allPairs(numRows, numCols).map { (i, j) ->
+    if (j <= i) algebra.nil
+    else with(algebra) { (this@Matrix[i, j] + (this@Matrix[i].drop(i + 1).take(j) dot this@Matrix.cols[j].drop(i + 1).take(j))) }
+  })
 //  transpose.let { tt ->
 //    safeJoin(tt, criteria = numCols == numRows) { i, j ->
 //      if (j <= i) algebra.nil
@@ -50,10 +58,10 @@ interface Matrix<T, A : Ring<T>, M : Matrix<T, A, M>> : SparseTensor<Π3<Int, In
   fun getElements(filterBy: (Int, Int) -> Boolean) =
     allPairs(numRows, numCols).mapNotNull { (r, c) -> if (filterBy(r, c)) this[r, c] else null }
 
-  infix fun List<T>.dot(es: List<T>): T =
-    require(size == es.size) { "Length mismatch: $size . ${es.size}" }
-//      .run { with(algebra) { mapIndexed { i, a -> a * es[i] }.reduce { a, b -> a + b } } }
-    .run { with(algebra) { zip(es).map { (a, b) -> a * b }.reduce { a, b -> a + b } } }
+  infix fun List<T>.dot(es: List<T>): T = algebra.dot(this, es)
+//    require(size == es.size) { "Length mismatch: $size . ${es.size}" }
+////      .run { with(algebra) { mapIndexed { i, a -> a * es[i] }.reduce { a, b -> a + b } } }
+//      .run { with(algebra) { zip(es).map { (a, b) -> a * b }.reduce { a, b -> a + b } } }
 
   // Constructs a new instance with the same concrete matrix type
   fun new(rows: Int = numRows, cols: Int = numCols, data: List<T>, alg: A = algebra): M
@@ -74,7 +82,7 @@ interface Matrix<T, A : Ring<T>, M : Matrix<T, A, M>> : SparseTensor<Π3<Int, In
 // Only include nonzero indices for sparse matrices?
 val <T, A : Ring<T>, M : Matrix<T, A, M>> Matrix<T, A, M>.idxs      by cache { allPairs(numRows, numCols) }
 val <T, A : Ring<T>, M : Matrix<T, A, M>> Matrix<T, A, M>.rows      by cache { data.chunked(numCols) }
-val <T, A : Ring<T>, M : Matrix<T, A, M>> Matrix<T, A, M>.cols      by cache { (0 until numCols).map { c -> rows.map { it[c] } } }
+val <T, A : Ring<T>, M : Matrix<T, A, M>> Matrix<T, A, M>.cols      by cache { (0..<numCols).map { c -> rows.map { it[c] } } }
 val <T, A : Ring<T>, M : Matrix<T, A, M>> Matrix<T, A, M>.transpose by cache { new(numCols, numRows, cols.flatten()) }
 
 // https://www.ijcai.org/Proceedings/2020/0685.pdf
@@ -339,8 +347,9 @@ operator fun DoubleMatrix.times(value: Double): DoubleMatrix =
   DoubleMatrix(numRows, numCols, data.map { it * value })
 
 // TODO: Rewrite this from scratch using T: List<UTMatrix<T>> recursive type with overlapping trees
-// Diagonals of a strictly-UT matrix for DAG-based dynamic programming
-class UTMatrix<T> constructor(
+// Diagonals of a strictly upper triangular matrix for DAG-based dynamic programming
+// All lower diagonal and diagonal entries are zero
+open class UTMatrix<T> constructor(
   val diagonals: List<List<T>>, // List of strictly-UT diagonals from longest to shortest
   override val algebra: Ring<T>
 ): AbstractMatrix<T, Ring<T>, UTMatrix<T>>(algebra, diagonals.first().size + 1) {
@@ -348,8 +357,8 @@ class UTMatrix<T> constructor(
   constructor(numRows: Int, numCols: Int, data: List<T>, alg: Ring<T>): this(
     diagonals = when (data.size) {
       numRows * numCols -> // Just take the upper diagonal entries of a rectangular matrix
-        (0 until numRows).map { r ->
-          (r + 1 until numCols).mapNotNull { c -> data[r * numCols + c] }
+        (0..<numRows).map { r ->
+          (r + 1..<numCols).mapNotNull { c -> data[r * numCols + c] }
         }.flip().dropLast(1)
       ((numRows * numCols) - numRows) / 2 -> // Take rows of a UTMatrix and flip them into diagonals
         (numCols - 1 downTo 1).fold(listOf<List<T>>() to 0) { acc, i ->
@@ -382,13 +391,16 @@ class UTMatrix<T> constructor(
 
   fun squared() = toFullMatrix().squareUpperTriangular().toUTMatrix()
 
-  fun seekFixpoint(
+  // Performs matrix-matrix multiplication until the fixpoint is reached
+  // This basically fills up each diagonal until the last upper diagonal
+  open fun seekFixpoint(
     // Carries a triple of:
     //    (1) the element itself,
     //    (2) row to an element's left (inclusive)
     //    (3) column beneath an element (inclusive)
     carry: List<Triple<T, List<T>, List<T>>> =
       diagonals.last().map { it to listOf(it) to listOf(it) },
+    debug: (UTMatrix<T>) -> Unit =  { },
     iteration: Int = 0,
     maxIterations: Int = diagonals.first().size
   ): UTMatrix<T> =
@@ -400,56 +412,65 @@ class UTMatrix<T> constructor(
         algebra = algebra
       )
     else carry.windowed(2, 1).map { window ->
-      window[0].second.zip(window[1].third)
-        .map { (l, r) -> with(algebra) { l * r } }
-        .fold(algebra.nil) { t, acc -> with(algebra) { acc + t } }
-        .let { it to (window[0].second + it) to (listOf(it) + window[1].third) }
+      algebra.dot(window[0].π2, window[1].π3)
+        .let { it to (window[0].π2 + it) to (listOf(it) + window[1].π3) }
     }.let { next ->
       UTMatrix(
-        diagonals = diagonals + listOf(next.map { it.first }),
+        diagonals = diagonals + listOf(next.map { it.π1 }),
         algebra = algebra
-      ).seekFixpoint(next, iteration + 1, maxIterations)
-    }
-
-  fun seekFixpointFast(maxIterations: Int = diagonals.first().size): UTMatrix<T> {
-    var iteration = 0
-
-    val diagonalsMutable = diagonals.toMutableList()
-    val carry = diagonals.last().map { it to mutableListOf(it) to mutableListOf(it) }.toMutableList()
-
-    while (iteration < maxIterations && diagonalsMutable.last().size != 1) {
-      val next = mutableListOf<Triple<T, MutableList<T>, MutableList<T>>>()
-
-      for (i in 1 until carry.size) {
-        var acc = algebra.nil
-        for (j in carry[i - 1].second.indices) {
-          acc = with(algebra) { acc + (carry[i - 1].second[j] * carry[i].third[j]) }
+      )
+        .also {
+          debug(it)
+//          println(iteration)
         }
-
-        val left = carry[i - 1].second.apply { add(acc) }
-        val right = carry[i].third.apply { add(0, acc) }
-
-        next.add(Triple(acc, left, right))
-      }
-
-      diagonalsMutable += next.map { it.first }
-      carry.clear()
-      carry.addAll(next)
-      iteration++
+//        .also { debug(it) }
+        .seekFixpoint(next, debug, iteration + 1, maxIterations)
     }
 
-    return UTMatrix(
-      diagonals = diagonalsMutable,
-      algebra = algebra
-    )
-  }
+  open suspend fun seekFixpointSuspendable(
+    // Carries a triple of:
+    //    (1) the element itself,
+    //    (2) row to an element's left (inclusive)
+    //    (3) column beneath an element (inclusive)
+    carry: List<Triple<T, List<T>, List<T>>> =
+      diagonals.last().map { it to listOf(it) to listOf(it) },
+    debug: suspend (UTMatrix<T>) -> Unit =  { },
+    suspender: suspend () -> Unit = { },
+    iteration: Int = 0,
+    maxIterations: Int = diagonals.first().size
+  ): UTMatrix<T> =
+    if (diagonals.last().size == 1) this
+    // Populate the remaining diagonals with nils
+    else if (iteration == maxIterations)
+      UTMatrix(
+        diagonals = diagonals + ((diagonals.last().size - 1) downTo 1).map { i -> List(i) { algebra.nil } },
+        algebra = algebra
+      )
+    else carry.windowed(2, 1).map { window ->
+      suspender()
+      algebra.dot(window[0].π2, window[1].π3)
+        .let { it to (window[0].π2 + it) to (listOf(it) + window[1].π3) }
+    }.let { next ->
+      UTMatrix(
+        diagonals = diagonals + listOf(next.map { it.π1 }),
+        algebra = algebra
+      )
+        .also {
+          debug(it)
+//          println(iteration)
+        }
+//        .also { debug(it) }
+        .seekFixpointSuspendable(next, debug, suspender, iteration + 1, maxIterations)
+    }
 
   // Offsets diagonals by one when converting back to matrix (superdiagonal)
   fun toFullMatrix() =
-    if (diagonals.last().size != 1)
-      throw IndexOutOfBoundsException("OOB: [${diagonals.first().size}, ${diagonals.last().size}]")
-    else FreeMatrix(algebra, diagonals.size + 1, diagonals.size + 1) { r, c ->
-      if (c <= r) algebra.nil else diagonals[c - r - 1][r]
+    (diagonals + if (diagonals.last().size != 1) {
+      ((diagonals.last().size - 1)..1).map { List(it) { algebra.nil } }
+    } else emptyList()).let { diagonals ->
+      FreeMatrix(algebra, numRows, numCols) { r, c ->
+        if (c <= r) algebra.nil else try {diagonals[c - r - 1][r] } catch (e: Exception) { algebra.nil }
+      }
     }
 
   override fun new(rows: Int, cols: Int, data: List<T>, alg: Ring<T>): UTMatrix<T> =
@@ -469,7 +490,7 @@ tailrec fun <T> T.seekFixpoint(
   succ: (T) -> T
 ): T {
   val next = succ(this)
-  return if (stop(i, this, next)) next//.also { println("Converged in $i iterations") }
+  return if (stop(i, this, next)) next.also { println("Converged in $i iterations") }
   else if (checkHistory) {
     val hash = next.hashCode()
     if (hash in hashCodes)

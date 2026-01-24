@@ -1,16 +1,21 @@
 package ai.hypergraph.kaliningraph.repair
 
 import Grammars
-import Grammars.shortS2PParikhMap
+import ai.hypergraph.kaliningraph.automata.*
 import ai.hypergraph.kaliningraph.automata.toDFA
 import ai.hypergraph.kaliningraph.parsing.*
+import ai.hypergraph.kaliningraph.sat.summarizeT
 import ai.hypergraph.kaliningraph.tokenizeByWhitespace
-import ai.hypergraph.markovian.*
+import ai.hypergraph.markovian.stdDev
 import org.junit.jupiter.api.Test
 import org.kosat.round
+import java.io.File
 import java.util.stream.Collectors
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.random.Random
 import kotlin.reflect.KFunction2
+import kotlin.system.measureTimeMillis
 import kotlin.test.*
 import kotlin.time.*
 import kotlin.time.Duration.Companion.seconds
@@ -20,16 +25,19 @@ import kotlin.time.Duration.Companion.seconds
 */
 class ProbabilisticLBH {
   init { LangCache.prepopPythonLangCache() }
-  val pythonTestCases =
+  val pythonTestCases by lazy {
     invalidPythonStatements.lines().zip(validPythonStatements.lines())
       // This ensures the LBH grammar is nonempty, otherwise extragrammatical symbols produce an error
 //    .map { it.first.tokenizeByWhitespace().map { if (it in vanillaS2PCFG.noEpsilonOrNonterminalStubs.terminals) it else "." }.joinToString(" ") to it.second }
       .filter { it.first.tokenizeByWhitespace().all { it in vanillaS2PCFG.terminals } }
-      .shuffled(Random(seed = 1)).filter { (a, b) ->
-        ("$a NEWLINE" !in vanillaS2PCFG.language).also { if (!it) println("Failed invalid") }
-            && ("$b NEWLINE" in vanillaS2PCFG.language).also { if (!it) println("Failed valid") }
-            && (levenshtein(a, b).also { if (it !in 1..3) println("Failed distance: $it") } in 1..3)
-      }.distinct().filter { it.first.tokenizeByWhitespace().size < 23 }
+      .shuffled(Random(seed = 1))
+//      .filter { (a, b) ->
+//        ("$a NEWLINE" !in vanillaS2PCFG.language).also { if (!it) println("Failed invalid") }
+//            && ("$b NEWLINE" in vanillaS2PCFG.language).also { if (!it) println("Failed valid") }
+//            && (levenshtein(a, b).also { if (it !in 1..3) println("Failed distance: $it") } in 1..3)
+//      }
+      .distinct().filter { it.first.tokenizeByWhitespace().size < 43 }
+  }
 /*
 ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testSubgrammarEquivalence"
 */
@@ -41,6 +49,30 @@ class ProbabilisticLBH {
 
     (validPythonStatements + invalidPythonStatements).lines()
       .forEach { assertEquals(s2pg.parse(it), subgrammar.parse(it)) }
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testExactDist"
+*/
+  @Test
+  fun testExactDist() {
+    val gram = vanillaS2PCFG.noEpsilonOrNonterminalStubs
+
+    val anything = """START -> START START | ${gram.terminals.joinToString(" | ") { it }}"""
+      .trimIndent().parseCFG().noEpsilonOrNonterminalStubs
+
+    (1..2).forEach { r ->
+      gram.sliceSample(6).take(10).forEach { orig ->
+        val exactLevFSA = makeExactLevCFL(str = orig.tokenizeByWhitespace(), radius=r)
+        anything.jvmIntersectLevFSA(exactLevFSA)
+          .toPTree().sampleStrWithoutReplacement().take(10)
+          .also { println("\nOrig:  $orig") }.toList()
+          .also { assertTrue(it.isNotEmpty()) }.forEach {
+            val dist = levenshtein(orig, it)
+            println("Lev-$dist: ${levenshteinAlign(orig, it).paintANSIColors()}")
+          }.also { println() }
+      }
+    }
   }
 
 /*
@@ -436,6 +468,18 @@ class ProbabilisticLBH {
     }
   }
 
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testRevC"
+*/
+  @Test
+  fun testRevC() {
+    val cfg = Grammars.revCNorm
+    println(cfg.prettyPrint())
+
+    val m = cfg.initialUTBMatrix("a b b b b".tokenizeByWhitespace())
+    println(m.seekFixpoint(debug = { println(it.toFullMatrix().summarizeT()) }).toFullMatrix().summarizeT())
+  }
+
   /*
   ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testDeadSimple"
   */
@@ -443,10 +487,27 @@ class ProbabilisticLBH {
   fun testDeadSimple() {
     val prompt = "( ) )"
     val ds = Grammars.dsNorm
-    val la = makeLevFSA(prompt.tokenizeByWhitespace(), 1)
+    val la = makeLevFSA(prompt.tokenizeByWhitespace(), 4)
+
+//    val gre: GRE = repairWithGRE(prompt.tokenizeByWhitespace(), ds)!!
+//    gre.showEditable()
+
+//    LED_BUFFER = 5
+//    val gre = repairWithGRE(prompt.tokenizeByWhitespace(), ds)!!
+//    println(gre.toNFSM().pruneDeadStates().simplify().toDOT())
+
+//  println(la.stateLst)
+//  val tikzAdj   = la.adjMat().toLaTeX()
+//  val tikzReach = la.reachMat().toLaTeX()
+//  println(tikzAdj)
+//  println(tikzReach)
+
     val ig = ds.intersectLevFSA(la)
 
-    println(ig.prettyPrint())
+//    ig.toPTree().toDFA(true)?.apply{ minimize() }?.toDFSM()?.printAdjMatrixPowers()
+
+//    println("Total words: " + ig.toPTree().toDFA(false)?.toDFSM()?.countWords())
+//    ig.toPTree().sampleStrWithoutReplacement().toSet().forEachIndexed { i, s -> println("$i: $s") }
 
     assertTrue("( )" in ds.language)
     assertFalse(prompt in ds.language)
@@ -457,45 +518,267 @@ class ProbabilisticLBH {
 
     println(ig.toPTree().toDFA(true)!!.toDot())
   }
-}
 
-// NAME . NAME ( STRING , class = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , class ** STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , class = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , NAME = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , STRING = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ) = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , NUMBER = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , class + STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ... = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ) = ( ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME ( NAME ( STRING , ) = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , class * STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , class - STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , class not STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , not + STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ) ( STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , * + STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING ( ) = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ** + STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , * - STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ) = STRING ( ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , * not STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ( ) = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , + + STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ** - STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , None = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ** not STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , - + STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , + - STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , True = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , not - STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , ) = ( STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , - - STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , [ ] = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , { } = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , not not STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( ( STRING , ) = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( [ STRING , ] = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( STRING , lambda : STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
-//    NAME . NAME ( { STRING , } = STRING ) . NAME ( STRING , NAME = NAME . NAME ( STRING ) ) NEWLINE
+  val miniktcfg by lazy {
+    File(File("").absolutePath + "/src/jvmTest/resources/cnf_cfg.txt")
+      .readText().trimIndent().lines().map { it.split(" -> ").let { Pair(it[0], it[1].split(" ")) } }.toSet().freeze()
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testMiniKT"
+*/
+  @Test
+  fun testMiniKT() {
+    val cfg = miniktcfg
+
+    println("Nonterminals: " + cfg.nonterminals.size)
+//  val str = "fun f1 ( ) : Int = 1 ; f1 ( )"
+//    val str = "fun f1 ( x : Int , y : Int ) : Int = x + y ; f1 ( _ _ _ )"
+    val str = "fun f1 ( x : Int , x  Int ) : Int = if y < x then y + x else f1 ( 1 , 0 ) * x ; f1 ( 0 , )"
+
+    println(str.matches(cfg))
+
+    val t = initiateSerialRepair(str.tokenizeByWhitespace(), cfg)
+      .take(10).toList()
+    assertTrue(t.isNotEmpty())
+
+    t.forEach { println(levenshteinAlign(str, it).paintANSIColors()) }
+  }
+
+  val miniktcfgapi by lazy {
+    File(File("").absolutePath + "/src/jvmTest/resources/api_cnf_cfg.txt")
+      .readText().trimIndent().lines().map { it.split(" -> ").let { Pair(it[0], it[1].split(" ")) } }.toSet().freeze()
+  }
+
+  val k1 by lazy {
+    File(File("").absolutePath + "/src/jvmTest/resources/fun_k1.cnf")
+      .readText().trimIndent().lines().map { it.split(" -> ").let { Pair(it[0], it[1].split(" ")) } }.toSet().freeze()
+  }
+  val k2 by lazy {
+    File(File("").absolutePath + "/src/jvmTest/resources/fun_k2.cnf")
+      .readText().trimIndent().lines().map { it.split(" -> ").let { Pair(it[0], it[1].split(" ")) } }.toSet().freeze()
+  }
+  val k3 by lazy {
+    File(File("").absolutePath + "/src/jvmTest/resources/fun_k3.cnf")
+      .readText().trimIndent().lines().map { it.split(" -> ").let { Pair(it[0], it[1].split(" ")) } }.toSet().freeze()
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testMiniKTAPI"
+*/
+  @Test
+  fun testMiniKTAPI() {
+    val cfg = miniktcfgapi
+    val timer = TimeSource.Monotonic.markNow()
+
+//  val str = "fun f1 ( ) : Int = 1 ; f1 ( )"
+//    val str = "fun f1 ( x : Int , y : Int ) : Int = x + y ; f1 ( _ _ _ )"
+    val str = "fun f0 ( p1 : Float , p2 : Float ) : Bool = ( if ( p1 == p2 ) { 1 } else { 1 } ) + 1"
+//    val str = "fun f0 ( ) : Bool = 3 < 3 * 1 == 2 < f0 ( ) * 2 * 1 + 1"
+
+    println("CFG recognizes: " + str.matches(cfg))
+    println("Kotlin recognizes: " + KotlinTypeChecker.typeChecks(str))
+
+//    val t = initiateSerialRepair(str.tokenizeByWhitespace(), cfg).take(10).toList()
+    val t = repairWithSparseGRE(str.tokenizeByWhitespace(), cfg)!!
+      .also {
+        val dfsm: DFSM = it.toDFSMDirect(cfg.tmLst)
+        println("DFSM had ${dfsm.Q.size} total states")
+      }
+      .also {
+        println("GRE obtained in: ${timer.elapsedNow()}")
+        println("Total words: ${it.toDFSM(cfg.tmLst).countWords()}")
+      }
+      .toDFA(cfg.tmLst).apply {
+        println("Pre-minimization: ${states.size} states")
+        minimize()
+        println("DFA minimization in ${timer.elapsedNow()} with ${states.size} states")
+      }
+      .decodeDFA(cfg.tmDict).take(1000)
+      .also { println("Found ${it.size} words empirically") }
+    assertTrue(t.isNotEmpty())
+    t.forEachIndexed { i, it ->
+      assertTrue(KotlinTypeChecker.typeChecks(it), "Failed type check! $it")
+      if (i < 10) println("✔ " + levenshteinAlign(str, it).paintANSIColors())
+    }
+
+    println("Repair finished in ${timer.elapsedNow()}")
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testBenchmarkMiniKt"
+*/
+  @Test
+  fun testBenchmarkMiniKt() {
+    val cfg = miniktcfgapi
+    val tempLen = 23
+    val timer = TimeSource.Monotonic.markNow()
+    var avgDelay = 0L
+    var initDelay = 0L
+    var avgDelayTimer = TimeSource.Monotonic.markNow()
+    val samples = 1000
+    val pt = cfg.startGRE(List(tempLen) {"_"})!!
+    println("Parsed (_)^$tempLen in: ${timer.elapsedNow()}")
+    val dfsm = pt.toDFSM(cfg.tmLst)
+    println("|L_∩|: ${dfsm.countWords()} (in ${timer.elapsedNow()})")
+    dfsm.sampleUniformly(cfg.tmLst).take(1000).onEachIndexed { i, pp ->
+      if (i == 0) initDelay = timer.elapsedNow().inWholeMilliseconds
+      avgDelay += avgDelayTimer.elapsedNow().inWholeMilliseconds.also { avgDelayTimer = TimeSource.Monotonic.markNow() }
+      if (i < 10) println(pp)
+    }.take(1000).toList().also { println("Found ${it.size} words empirically") }
+    println("Sampled length-$tempLen template from (${cfg.nonterminals.size}, ${cfg.tripleIntProds.size})-CFG " +
+        "in ${initDelay}ms (TTFS), ${avgDelay / samples.toDouble()}ms (μDELAY)")
+  }
+
+  data class SliceRow(val n: Int, val k: Int, val meanDtNs: Double)
+
+  private fun benchSliceOnce(cfg: CFG, n: Int, k: Int, samples: Int): SliceRow {
+    val gre = cfg.startGRE(List(n) { "_" })!!
+    val seq = gre.enumerate().take(samples)
+
+    var count = 0
+    var sumNs = 0L
+    var tick = TimeSource.Monotonic.markNow()
+
+    for (it in seq) {
+      val dt = tick.elapsedNow().inWholeNanoseconds
+      sumNs += dt
+      tick = TimeSource.Monotonic.markNow()
+      count++
+    }
+
+    val meanDtNs = (sumNs / count.toDouble())
+    return SliceRow(n = n, k = k, meanDtNs = meanDtNs)
+  }
+
+  /*
+  ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.sliceSampleBenchmarks"
+  */
+//  @Test
+  fun sliceSampleBenchmarks() {
+    val Ns = (20..50 step 1).toList().toIntArray()
+    val samples = 1_000
+
+    // Compare arities
+    val scenarios: List<Pair<Int, CFG>> = listOf(1 to k1, 2 to k2, 3 to k3)
+
+    println("n,k,mean_dt_ns")
+
+    for ((k, cfg) in scenarios) {
+      // Optional warmup
+      benchSliceOnce(cfg, n = 8, k = k, samples = 10_000)
+
+      for (n in Ns) {
+        val r = benchSliceOnce(cfg, n, k, samples)
+        println("${r.n},$k,${r.meanDtNs}")
+      }
+      println()
+    }
+  }
+
+  /*
+  ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testTypeInferenceBenchmark"
+  */
+
+//  @Test
+  fun testTypeInferenceBenchmark() {
+    // Lengths to evaluate and number of queries per length
+    val Ns = (20..50 step 1).toList()
+    val queriesPerN = 120
+
+    val scenarios: List<Pair<Int, CFG>> = listOf(1 to k1, 2 to k2, 3 to k3)
+
+    println("n,k,mean_ttfs_ms")
+
+    for ((k, cfg) in scenarios) {
+
+      val qGrewarmup = cfg.startGRE(List(20){"_"}) ?: continue
+      for (n in Ns) {
+        val tmLst = cfg.tmLst
+        val tmpl = List(n) { "_" }
+        val baseGre = cfg.startPTree(tmpl)
+        val words = baseGre!!.sampleStrWithoutReplacement().take(queriesPerN)
+
+//        val words = List(queriesPerN) { tmpl.joinToString() }
+        var ttfsSumMs = 0L
+        var counted = 0
+
+        for (w in words) {
+          val t = w
+//            .tokenizeByWhitespace().map { "_" }
+            .replace(Regex("\\) :\\s.*?\\s="), ") : _ =").tokenizeByWhitespace()
+
+//          println("ORIGW: $w")
+//          println("QUERY: " + t.joinToString(" "))
+          // Build GRE/DFSM for this specific query
+          val t0 = TimeSource.Monotonic.markNow()
+          val qGre = cfg.startGRE(t) ?: continue
+          val seq = qGre
+            .enumerate().map { it.joinToString(" ") { tmLst[it] } }
+//            .toDFSM(cfg.tmLst).sampleUniformly(cfg.tmLst)
+
+          // Measure time to *first* sample
+          var ttfsMs = 0L
+          seq.take(1).forEach {
+            ttfsMs = t0.elapsedNow().inWholeMilliseconds
+//            println("SAMPL: $it")
+//            assertEquals(it, queryStr)
+          }
+
+          ttfsSumMs += ttfsMs
+          counted += 1
+        }
+
+        val meanTtfsMs = if (counted > 0) ttfsSumMs / counted.toDouble() else Double.NaN
+        println("$n,$k,${"%.3f".format(meanTtfsMs)}")
+      }
+      println()
+    }
+  }
+
+  val slp by lazy {
+    File(File("").absolutePath + "/src/jvmTest/resources/slp.cnf").readText().trimIndent().lines()
+      .map { it.split(" -> ").let { Pair(it[0], it[1].split(" ")) } }.toSet().freeze()
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testSLPs"
+*/
+//  @Test // This test requires a lot of memory (more than GHCI can provide)
+  fun testSLPs() {
+//    val pt = k2.startPTree(List(35) { "_" })!!
+    val template = List(40) { "_" }
+    val pt = completeWithSparseGRE(template, k3)!!.sampleStrWithoutReplacement(k3.tmLst).take(1000)
+//  val pt = completeWithSparsePTree(template, k3)!!.sampleStrWithoutReplacement().take(1000)
+//  pt.sampleStrWithoutReplacement().take(1000)//.filter { it.length <= 80 }
+
+      pt.forEach { println("\\texttt{ " + it.replace("{", "\\{")
+        .replace("}", "\\}") + "}\\\\") }
+
+//    val broke = "fn f0 ( p1 : T , p2 : T ) -> T { let mut p3 = add ( p1 , p1 ) ; p3 = mul ( p1 , p1 ) ; p3 }"
+//
+//    println(broke in slp.language)
+//    initiateSerialRepair(broke.tokenizeByWhitespace(), slp).take(100)
+//      .forEach { println(levenshteinAlign(broke,it).paintANSIColors()) }
+  }
+
+/*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.repair.ProbabilisticLBH.testPythonRepairs"
+*/
+  @Test // ~1m 8.16s
+  fun testPythonRepairs() {
+    val cfg = vanillaS2PCFG
+    var precision = 0
+    val total = 100
+    pythonTestCases.take(total).forEach { (broke, fixed) ->
+      val t = initiateSerialRepair(broke.tokenizeByWhitespace(), cfg)
+        .take(100)
+        .onEach {
+          assertTrue(it in vanillaS2PCFG.language)
+          if (3 < levenshtein(broke, it)) println(levenshteinAlign(broke, it).paintANSIColors())
+        }.toList().also { assertTrue(it.isNotEmpty(), "Empty repair!\n$broke") }
+      if (fixed in t) precision++
+    }
+    println("Precision: ${precision / total.toDouble()}")
+  }
+}

@@ -14,10 +14,12 @@ import kotlin.time.measureTimedValue
 // Indexes a set of PTrees by their roots
 typealias PForest = Map<String, PTree> // ℙ₃
 // Algebraic data type / polynomial functor for parse forests (ℙ₂)
-class PTree(val root: String = ".ε", val branches: List<Π2A<PTree>> = listOf()) {
+class PTree constructor(val root: String = ".ε", val branches: List<Π2A<PTree>> = listOf()) {
 //  val hash by lazy { root.hashCode() + if (branches.isEmpty()) 0 else branches.hashCode() }
 //  override fun hashCode(): Int = hash
   var ntIdx = -1
+
+  operator fun plus(other: PTree?) = if (other == null) this else PTree(root, branches + other.branches)
 
   val branchRatio: Pair<Double, Double> by lazy { if (branches.isEmpty()) 0.0 to 0.0 else
     (branches.size.toDouble() + branches.sumOf { (l, r) -> l.branchRatio.first + r.branchRatio.first }) to
@@ -26,7 +28,7 @@ class PTree(val root: String = ".ε", val branches: List<Π2A<PTree>> = listOf()
 
   val allTerminals: Set<Σᐩ> by lazy {
     if (branches.isEmpty()) setOf(root)
-    else branches.map { (l, r) -> l.allTerminals + r.allTerminals }.flatten().toSet()
+    else branches.flatMap { (l, r) -> l.allTerminals + r.allTerminals }.toSet()
   }
 
   val termDict by lazy { TermDict(allTerminals) }
@@ -39,6 +41,13 @@ class PTree(val root: String = ".ε", val branches: List<Π2A<PTree>> = listOf()
 
   // TODO: Use weighted choice mechanism
   val shuffledBranches by lazy { branches.shuffled().sortedBy { "ε" !in it.first.root + it.second.root } }
+  val toCFG: CFG by lazy {
+    branches.flatMap { (x, z) ->
+      if (".ε" == z.root) setOf(root to listOf(x.root))
+      else setOf(root to listOf(x.root, z.root)) + x.toCFG + z.toCFG
+    }.toSet()
+  }
+
   val totalTreesStr by lazy { totalTrees.toString() }
   val totalTrees: BigInteger by lazy {
     if (branches.isEmpty()) BigInteger.ONE
@@ -71,13 +80,13 @@ class PTree(val root: String = ".ε", val branches: List<Π2A<PTree>> = listOf()
 
   fun <T> propagator(
     both: (T?, T?) -> T?,
-    either: (T?, T?) -> T?,
+    either: (List<T>) -> T?,
     unit: (PTree) -> T?
   ): T? =
     if (branches.isEmpty()) if ("ε" in root) null else unit(this)
-    else branches.map { (l, r) ->
+    else either(branches.mapNotNull { (l, r) ->
       both(l.propagator(both, either, unit), r.propagator(both, either, unit))
-    }.reduce { acc, t -> either(acc, t) }
+    })
 
   private val choice by lazy {
     if (branches.isEmpty()) listOf(epsStr)
@@ -274,10 +283,22 @@ class PTree(val root: String = ".ε", val branches: List<Π2A<PTree>> = listOf()
 //  }
 }
 
-fun CFG.startPTree(tokens: List<String>) = //measureTimedValue {
+suspend fun CFG.startPTreeSuspendable(tokens: List<String>, nt: Σᐩ = START_SYMBOL, suspender: suspend () -> Unit = { }) = //measureTimedValue {
 //  initPForestMat(tokens).seekFixpoint().diagonals.last()[0][START_SYMBOL]
 //}.also { println("Took ${it.duration} to compute parse forest") }.value
-  initPTreeListMat(tokens).seekFixpoint().diagonals.last()[0][bindex[START_SYMBOL]]
+  measureTimedValue { initPTreeListMat(tokens) }.also { println("Initialized parse matrix in ${it.duration}") }
+    .value.seekFixpointSuspendable(suspender=suspender)
+//    .also { println(it.toFullMatrix().map { "" + it.count { it != null } }.toString()) }
+    .diagonals.last()[0][bindex[nt]]
+
+fun CFG.startPTree(tokens: List<String>, nt: Σᐩ = START_SYMBOL) = //measureTimedValue {
+//  initPForestMat(tokens).seekFixpoint().diagonals.last()[0][START_SYMBOL]
+//}.also { println("Took ${it.duration} to compute parse forest") }.value
+  measureTimedValue { initPTreeListMat(tokens) }
+    .also { println("Initialized parse matrix in ${it.duration}") }.value
+  .seekFixpoint()
+//    .also { println(it.toFullMatrix().map { "" + it.count { it != null } }.toString()) }
+    .diagonals.last()[0][bindex[nt]]
 
 // Instead of defining a special case, we instead represent the unit production
 // as a left child whose sibling is empty like so: Left child to Right child
@@ -290,8 +311,7 @@ fun CFG.initPTreeListMat(tokens: List<String>): UTMatrix<List<PTree?>> =
       (if (token != HOLE_MARKER) bimap[listOf(token)] else unitNonterminals)
         .associateWith { nt ->
           if (token != HOLE_MARKER) PSingleton(token)
-          else bimap.UNITS[nt]?.map {
-            PSingleton(it) }?.flatten() ?: listOf()
+          else bimap.UNITS[nt]?.flatMap { PSingleton(it) } ?: listOf()
         }.forEach { (k, v) -> ptreeList[bindex[k]] = PTree(k, v) }
       ptreeList
     }.toTypedArray(),
@@ -304,7 +324,7 @@ fun CFG.initPForestMat(tokens: List<String>): UTMatrix<PForest> =
       (if (token != HOLE_MARKER) bimap[listOf(token)] else unitNonterminals)
         .associateWith { nt ->
           if (token != HOLE_MARKER) PSingleton(token)
-          else bimap.UNITS[nt]?.map { PSingleton(it) }?.flatten() ?: listOf()
+          else bimap.UNITS[nt]?.flatMap { PSingleton(it) } ?: listOf()
         }.map { (k, v) -> k to PTree(k, v) }.toMap()
     }.toTypedArray(),
     algebra = Ring.of(
@@ -364,6 +384,10 @@ fun CFG.solveSeq(tokens: List<String>): Sequence<String> =
 fun CFG.enumSeq(tokens: List<String>): Sequence<String> =
   startPTree(tokens)?.sampleStrWithoutReplacement() ?: sequenceOf()
 
+// This will only work on acyclic grammars, otherwise, if grammar is cyclic
+// then it must be sliced with L(G) ∩ (Σ^n) beforehand.
+fun CFG.enumSeq(): Sequence<String> = toPTree().sampleStrWithoutReplacement()
+
 fun CFG.enumSeqMinimal(
   prompt: List<String>,
   tokens: List<String>,
@@ -375,6 +399,15 @@ fun CFG.enumSeqMinimal(
     ?.flatMap { minimizeFix(tokens, it.tokenizeByWhitespace()) { this in language } }
     ?.distinct()
     ?: sequenceOf()
+
+fun CFG.enumNTSmall(nt: String): Sequence<Σᐩ> =
+  if (nt !in nonterminals) emptySequence()
+  else ((1..21).asSequence().flatMap {
+    startPTree(List(it) { "_" }, nt.also { println("Solving for: $nt") })?.sampleStrWithoutReplacement()
+//      ?.map { it.replace("ε", "").tokenizeByWhitespace().joinToString(" ") }
+      ?.filter { it != "<$nt>" }
+      ?: emptySequence()
+  })
 
 var maxTrees = 50_000
 // This should never return duplicates and is the second fastest.
@@ -399,6 +432,9 @@ fun CFG.enumSeqSmart(tokens: List<String>): Sequence<String> =
       tokens.solve(this)
     }
   } ?: sequenceOf()
+
+suspend fun CFG.enumSeqSmartSuspendable(tokens: List<String>, suspender: suspend () -> Unit = {}): Sequence<String> =
+  startPTreeSuspendable(tokens, suspender=suspender)?.sampleWithReplacement() ?: sequenceOf()
 
 // This is generally the fastest method, but may return duplicates
 fun CFG.sampleSeq(tokens: List<String>): Sequence<String> =

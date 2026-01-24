@@ -1,12 +1,11 @@
 package ai.hypergraph.kaliningraph.automata
 
 import Grammars
-import Grammars.shortS2PParikhMap
 import ai.hypergraph.kaliningraph.parsing.*
 import ai.hypergraph.kaliningraph.repair.LangCache
-import ai.hypergraph.kaliningraph.repair.MAX_RADIUS
-import ai.hypergraph.kaliningraph.repair.MAX_TOKENS
 import ai.hypergraph.kaliningraph.repair.vanillaS2PCFG
+import ai.hypergraph.kaliningraph.repair.vanillaS2PCFGWE
+import ai.hypergraph.kaliningraph.tokenizeByWhitespace
 import ai.hypergraph.markovian.mcmc.MarkovChain
 import dk.brics.automaton.Automaton
 import dk.brics.automaton.RegExp
@@ -16,6 +15,7 @@ import net.jhoogland.jautomata.semirings.RealSemiring
 import java.io.File
 import kotlin.system.measureTimeMillis
 import kotlin.test.*
+import kotlin.test.Test
 import kotlin.time.measureTimedValue
 
 
@@ -124,7 +124,7 @@ class WFSATest {
     val ptreeRepairs = measureTimedValue {
       pt.sampleStrWithoutReplacement().distinct().take(maxResults).toSet()
     }
-    measureTimedValue { pt.toDFA()!!.decodeDFA(P_BIFI_PY150, dec = pt.termDict, parallelize = true) }.also {
+    measureTimedValue { pt.toDFA()!!.decodeDFA(P_BIFI_PY150, dec = pt.termDict) }.also {
       assertTrue(groundTr in it.value, "Ground truth not found in ${it.value.size} repairs")
       println("Index: ${it.value.indexOf(groundTr)}")
 //      // Print side by side comparison of repairs
@@ -149,6 +149,28 @@ class WFSATest {
   }
 
 /*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.automata.WFSATest.testRepairMembership"
+ */
+  @Test
+  fun testRepairMembership() {
+    val toRepair = "if STRING in NAME : return [ NEWLINE"
+    val groundTr = "if STRING in NAME : return NUMBER NEWLINE"
+    println(groundTr in vanillaS2PCFG.language)
+    val radius = 1
+    val fsa = makeLevFSA(toRepair, radius)
+    val gram = vanillaS2PCFG.run { jvmIntersectLevFSAP(fsa, parikhMap) }
+    val pt = gram.toPTree()
+
+    pt.toDFA(true)!!.decodeDFA(pt.termDict).toSet()
+      .also { assertTrue(it.isNotEmpty()) }.onEach {
+        assertTrue(fsa.recognizes(it) && it in vanillaS2PCFG.language)
+        println(levenshteinAlign(toRepair, it).paintANSIColors())
+      }.also { assertEquals(pt.sampleStrWithoutReplacement().toSet(), it) }
+
+    assertTrue(groundTr in gram.language)
+  }
+
+/*
 ./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.automata.WFSATest.testBijection"
 */
   @Test
@@ -162,6 +184,23 @@ class WFSATest {
     println("Found ${repairs.size} total repairs by enumerating PTree")
     val distinct = repairs.toSet().size
     println("Found $distinct unique repairs by enumerating PTree")
+  }
+
+  /*
+./gradlew jvmTest --tests "ai.hypergraph.kaliningraph.automata.WFSATest.testSelfInt"
+*/
+  @Test
+  fun testSelfInt() {
+    val startTime = System.currentTimeMillis()
+    val toRepair = "_ _ _ _".split(" ")
+    val toRepair1 = "True _ _ True _ _".split(" ")
+    val pt = vanillaS2PCFG.startPTree(toRepair)!!
+    val pt1 = vanillaS2PCFGWE.startPTree(toRepair1)!!
+    val int = pt.toDFA(true)!!.intersection(pt1.toDFA(true))
+    assertFalse(int.isEmpty)
+    int.decodeDFA(pt1.termDict).toSet()
+      .also { it.forEach { println(it) }; println("Size: ${it.size}") }
+    println("Total time: ${System.currentTimeMillis() - startTime} ms")
   }
 
   /*

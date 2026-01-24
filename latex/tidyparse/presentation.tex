@@ -52,26 +52,26 @@
   \HL}
 \makeatother
 
-\newcommand\ddd{\Ddots}
-\newcommand\vdd{\Vdots}
-\newcommand\cdd{\Cdots}
-\newcommand\lds{\ldots}
-\newcommand\vno{\varnothing}
+\newcommand{\ddd}{\Ddots}
+\newcommand{\vdd}{\Vdots}
+\newcommand{\cdd}{\Cdots}
+\newcommand{\lds}{\ldots}
+\newcommand{\vno}{\varnothing}
 \newcommand{\ts}[1]{\textsuperscript{#1}}
-\newcommand\non{1\ts{st}}
-\newcommand\ntw{2\ts{nd}}
-\newcommand\nth{3\ts{rd}}
-\newcommand\nfo{4\ts{th}}
-\newcommand\nfi{5\ts{th}}
-\newcommand\nsi{6\ts{th}}
-\newcommand\nse{7\ts{th}}
+\newcommand{\non}{1\ts{st}}
+\newcommand{\ntw}{2\ts{nd}}
+\newcommand{\nth}{3\ts{rd}}
+\newcommand{\nfo}{4\ts{th}}
+\newcommand{\nfi}{5\ts{th}}
+\newcommand{\nsi}{6\ts{th}}
+\newcommand{\nse}{7\ts{th}}
 \newcommand{\vs}[1]{\sigma_{#1}^{\shur}}
-\newcommand\rcr{\rowcolor{black!15}}
-\newcommand\rcw{\rowcolor{white}}
-\newcommand\pcd{\cdot}
-\newcommand\pcp{\phantom\cdot}
-\newcommand\ppp{\phantom{\nse}}
-\newcommand\hole{\underline{\hspace{0.25cm}}}
+\newcommand{\rcr}{\rowcolor{black!15}}
+\newcommand{\rcw}{\rowcolor{white}}
+\newcommand{\pcd}{\cdot}
+\newcommand{\pcp}{\phantom\cdot}
+\newcommand{\ppp}{\phantom{\nse}}
+\newcommand{\hole}{\underline{\hspace{0.25cm}}}
 
 \title[Syntax Repair as Language Intersection]{Syntax Repair as Language Intersection}
 \titlegraphic{\includegraphics[width=0.2\textwidth]{../figures/tidyparse_logo.png}}
@@ -714,7 +714,7 @@ This process can be depicted as series of staged transformations lowering the CF
 \centering
 \includegraphics[width=\textwidth]{flow_short.pdf}
 \vspace{0.1cm}
-\caption{Simplified dataflow of the language intersection pipeline. Given a grammar and broken code fragment, we (1) create a automaton generating the language of small edits, then (2) construct a grammar representing the intersection of the two languages. This grammar can be (3) converted into a finite automaton, (4) determinized, then (5) decoded to produce a list of repairs.}
+\caption{Simplified dataflow of the language intersection pipeline. Given a grammar and broken code fragment, we (1) create an automaton generating the language of small edits, then (2) construct a grammar representing the intersection of the two languages. This grammar can be (3) converted into a finite automaton, (4) determinized, then (5) decoded to produce a list of repairs.}
 \label{fig:exampleDFA}
 \end{figure}
 \end{frame}
@@ -1206,7 +1206,7 @@ Each arc plays a specific role. $\duparrow$ handles insertions, $\ddiagarrow$ ha
 \end{frame}
 
 \begin{frame}[fragile]{The nominal Levenshtein automaton}
-  The original Levenshtein automaton (Schulz \& Stoyan, 2002):
+  The original Levenshtein automaton (Schulz \& Mihov, 2002):
 
   \begin{prooftree}
     \AxiomC{$s\in\Sigma \phantom{\land} i \in [0, n] \phantom{\land} j \in [1, k]$}

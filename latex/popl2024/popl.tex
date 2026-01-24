@@ -399,29 +399,29 @@ We can overapproximate the set of possible nonterminals by comparing the Parikh 
 
 \subsection{Isolation and reduction}
 
-\newcommand\ddd{\Ddots}
-\newcommand\vdd{\Vdots}
-\newcommand\cdd{\Cdots}
-\newcommand\lds{\ldots}
-\newcommand\vno{\varnothing}
+\newcommand{\ddd}{\Ddots}
+\newcommand{\vdd}{\Vdots}
+\newcommand{\cdd}{\Cdots}
+\newcommand{\lds}{\ldots}
+\newcommand{\vno}{\varnothing}
 \newcommand{\ts}[1]{\textsuperscript{#1}}
-\newcommand\non{1\ts{st}}
-\newcommand\ntw{2\ts{nd}}
-\newcommand\nth{3\ts{rd}}
-\newcommand\nfo{4\ts{th}}
-\newcommand\nfi{5\ts{th}}
-\newcommand\nsi{6\ts{th}}
-\newcommand\nse{7\ts{th}}
+\newcommand{\non}{1\ts{st}}
+\newcommand{\ntw}{2\ts{nd}}
+\newcommand{\nth}{3\ts{rd}}
+\newcommand{\nfo}{4\ts{th}}
+\newcommand{\nfi}{5\ts{th}}
+\newcommand{\nsi}{6\ts{th}}
+\newcommand{\nse}{7\ts{th}}
 \newcommand{\vs}[1]{\sigma_{#1}^{\shur}}
 \newcommand{\gs}[1]{\gamma_{#1}^{\shur}}
 \newcommand{\bs}[1]{\beta_{#1}^{\shur}}
 \newcommand{\qs}[1]{\alpha_{#1}^{\shur}}
-\newcommand\rcr{\rowcolor{black!15}}
-\newcommand\rcw{\rowcolor{white}}
-\newcommand\pcd{\cdot}
-\newcommand\pcp{\phantom\cdot}
-\newcommand\ppp{\phantom{\nse}}
-\newcommand\hhg[1]{\tikz[overlay]\node[rectangle,fill=black!15,draw=none,text opacity =1] {$#1$};}
+\newcommand{\rcr}{\rowcolor{black!15}}
+\newcommand{\rcw}{\rowcolor{white}}
+\newcommand{\pcd}{\cdot}
+\newcommand{\pcp}{\phantom\cdot}
+\newcommand{\ppp}{\phantom{\nse}}
+\newcommand{\hhg}[1]{\tikz[overlay]\node[rectangle,fill=black!15,draw=none,text opacity =1] {$#1$};}
 
 \begin{wrapfigure}{r}{0.4\textwidth}
   \vspace{-20pt}
@@ -834,7 +834,7 @@ Our work focuses on errors arising from human factors in computer programming, i
 
 \subsection{Neural program repair}
 
-The recent success of deep learning has lead to a variety of work on neural program repair~\cite{allamanis2021self, chirkova2021empirical, drain2021generating}. These approaches typically employ Transformer-based neural language models (NLMs) and model the problem as a sequence-to-sequence transformation. Although recent work on circuit lower bounds have cast doubt on the ability of Transformers to truly learn formal languages~\cite{merrill2022saturated, chiang2023tighter}, expressivity aside, these models have been widely adopted for practical program repair tasks. In particular, two papers stand out being most closely related to our own: Break-It-Fix-It (BIFI)~\cite{yasunaga2021break} and Seq2Parse~\cite{sakkas2022seq2parse}. BIFI adapts techniques from semi-supervised machine translation to generate synthetic errors in clean code and fixes them. This reduces the amount of pairwise training data, but may generalize poorly to natural errors. Seq2Parse combines a transformer-based model with an augmented version of the Early parser to suggest error rules, but only suggests a single repair. Our work differs from both in that we suggest multiple repairs with much lower latency, do not require a pairwise repair dataset, and can fix syntax errors in any language with a well-defined grammar. We note our approach is complementary to existing work in neural program repair, and may be used to generate synthetic repairs for training or employ a NLM model to rank its repairs.
+The recent success of deep learning has lead to a variety of work on neural program repair~\cite{allamanis2021self, chirkova2021empirical, drain2021generating}. These approaches typically employ Transformer-based neural language models (NLMs) and model the problem as a sequence-to-sequence transformation. Although recent work on circuit lower bounds have cast doubt on the ability of Transformers to truly learn formal languages~\cite{merrill2022saturated, chiang2023tighter}, expressivity aside, these models have been widely adopted for practical program repair tasks. In particular, two papers stand out being most closely related to our own: Break-It-Fix-It (BIFI)~\cite{yasunaga2021break} and Seq2Parse~\cite{sakkas2022seq2parse}. BIFI adapts techniques from semi-supervised machine translation to generate synthetic errors in clean code and fixes them. This reduces the need for pairwise training data, but may generalize poorly to natural errors. Seq2Parse combines a transformer-based model with an augmented version of the Early parser to suggest error rules, but only suggests a single repair. Our work differs from both in that we suggest multiple repairs with much lower latency, do not require a pairwise repair dataset, and can fix syntax errors in any language with a well-defined grammar. We note our approach is complementary to existing work in neural program repair, and may be used to generate synthetic repairs for training or employ a NLM model to rank its repairs.
 
 \pagebreak\section{Experimental setup}\label{sec:experiments}
 

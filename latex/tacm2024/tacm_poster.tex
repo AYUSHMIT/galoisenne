@@ -175,7 +175,7 @@
 
 \mysection{Motivation}
 \null\hspace*{3cm}\begin{minipage}[c]{0.85\columnwidth}
-Suppose we want to force an autoregressive LLM to generate syntactically valid next tokens $P(x_n \mid x_1, \ldots, x_{n-1})$, under certain resource constraints. Here is a concrete example: ``Generate an arithmetic expression with two or more variables in ten or fewer tokens.''. If we sample the partial trajectory,
+Suppose we want to force an autoregressive LLM to generate syntactically valid next tokens $P(x_n \mid x_1, \ldots, x_{n-1})$, under certain resource constraints. Here is a concrete example: ``Generate an arithmetic expression with two or more variables in ten or fewer tokens.'' If we sample the partial trajectory,
 \begin{center}\texttt{( x + ( y * }\underline{\texttt{(}}\end{center}\\
 then we will spend quite a long time rejecting invalid completions, because this trajectory has passed the point of no return. Even though \texttt{(} is a locally valid continuation, we need to avoid this scenario, because we would like a linear sampling delay and to guarantee this, we must avoid backtracking.
 \end{minipage}
@@ -328,7 +328,7 @@ Regular expressions that permit union, intersection and concatenation are called
 \jointspacing
 
 \hspace*{2cm}\begin{minipage}[c]{0.90\columnwidth}
-Finite slices of a CFL are finite and therefore regular a fortiori. Just like sets, bitvectors and other datatypes, we can also propagate GREs through a parse chart. Here, the algebra will carry $\text{GRE}^{|V|}$, where 0 is $\varnothing$, and $\oplus, \otimes$ are defined:
+Finite slices of a CFL are finite and therefore regular a fortiori. Just like sets, bitvectors and other datatypes, we can propagate GREs through a parse chart. Here, the algebra will carry $\text{GRE}^{|V|}$, where $0=[\varepsilon]_{v \in V}$, and $\oplus, \otimes$ are defined:
 \end{minipage}
 
 \vspace{-2cm}
@@ -361,15 +361,15 @@ Janusz Brzozowski (1964) introduced a derivative operator $\partial_a: \textsc{R
 \vspace{-1cm}
 \begin{multicols}{2}
 \begin{eqnarray*}
-\phantom{--}\partial_a & \varnothing & = \varnothing                                           \\
-\phantom{--}\partial_a & \varepsilon & = \varnothing                                           \\
-\phantom{--}\partial_a & a           & = \varepsilon                                           \\
-\phantom{--}\partial_a & b           & = \varnothing  \text{ for each } a \neq b               \\
-\phantom{--}\partial_a & R^*         & = (\partial_x R)\cdot R^*                               \\
-\phantom{--}\partial_a & \neg R      & = \neg \partial_a R                                     \\
-\phantom{--}\partial_a & R\cdot S    & = (\partial_a R)\cdot S \vee \delta(R)\cdot\partial_a S \\
-\phantom{--}\partial_a & R\vee S     & = \partial_a R \vee \partial_a S                        \\
-\phantom{--}\partial_a & R\land S    & = \partial_a R \land \partial_a S
+\phantom{--}\partial_a(& \varnothing &) = \varnothing                                           \\
+\phantom{--}\partial_a(& \varepsilon &) = \varnothing                                           \\
+\phantom{--}\partial_a(& a           &) = \varepsilon                                           \\
+\phantom{--}\partial_a(& b           &) = \varnothing  \text{ for each } a \neq b               \\
+\phantom{--}\partial_a(& R^*         &) = (\partial_x R)\cdot R^*                               \\
+\phantom{--}\partial_a(& \neg R      &) = \neg \partial_a R                                     \\
+\phantom{--}\partial_a(& R\cdot S    &) = (\partial_a R)\cdot S \vee \delta(R)\cdot\partial_a S \\
+\phantom{--}\partial_a(& R\vee S     &) = \partial_a R \vee \partial_a S                        \\
+\phantom{--}\partial_a(& R\land S    &) = \partial_a R \land \partial_a S
 \end{eqnarray*} \break\vspace{-0.45cm}
 \begin{eqnarray*}
 \delta(& \varnothing &)= \varnothing                                      \\
@@ -398,7 +398,7 @@ Janusz Brzozowski (1964) introduced a derivative operator $\partial_a: \textsc{R
       Consider a time series, $A$, whose points which are not too close nor far apart, and $n \leq \sum_{i=1}^{|A|} \mathbf{1}[A_i = \bs]$. We want to sample the typical set using an LLM.\vspace{0.5cm}
 \begin{itemize}[leftmargin=2cm]
 \item The words are bitvectors of some length, $T$, i.e., $A = \{\ws, \bs\}^T$
-\item Consecutive $\bs$ separated by $\ws^{[a,b]}$, i.e., $B = \ws^*(\bs\ws^{[a, b]})^{[n,\infty)}\{\bs,\epsilon\}\ws^*$
+\item Consecutive $\bs$ separated by $\ws^{[a,b]}$, i.e., $B = \ws^*(\bs\ws^{[a, b]})^{[n,\infty)}\{\bs,\varepsilon\}\ws^*$
 \end{itemize}\vspace{0.5cm}
 
 The DPP language is regular. Let $C$ be an FSA such that $\mathcal{L}(C) = \mathcal{L}(A) \cap \mathcal{L}(B)$. For example, here is the minimal automaton for $T=13, a=3, b=5, n=2$.

@@ -12,7 +12,7 @@ val COMMON_BRACKETS = "()[]{}".map { "$it" }.toSet()
 fun Σᐩ.defaultTokenizer(): List<Σᐩ> =
   split(Regex("[\\(\\)\\[\\]{}]|___".let { "((?<=($it))|(?=($it)))" }))
 
-fun minimizeFix(
+fun minimizeFixStr(
   broke: Σᐩ,
   tokenize: Σᐩ.() -> List<Σᐩ>,
   fixed: Σᐩ,
@@ -57,6 +57,7 @@ fun minimizeFix(
 ): Sequence<Σᐩ> {
   val patch: Patch = extractPatch(brokeTokens, fixedTokens)
   val changedIndices = patch.changedIndices()
+  if (changedIndices.size <= 1) return sequenceOf(fixedTokens.joinToString(" "))
   val time = TimeSource.Monotonic.markNow()
   return deltaDebug(changedIndices,
     timeout = { 5 < time.elapsedNow().inWholeSeconds }
@@ -112,7 +113,7 @@ fun List<Pair<Int, Int>>.changedIndices(): List<Int> =
   indices.filter { this[it].run { first != second } }
 
 fun Patch.scan(i: Int, direction: Boolean, age: Edit.() -> Σᐩ): Σᐩ? =
-  (if (direction) (i + 1 until size) else (i - 1 downTo 0))
+  (if (direction) (i + 1..<size) else (i - 1 downTo 0))
     .firstOrNull { this[it].age() != "" }?.let { this[it].age() }
 
 // Scan [l]eft/[r]ight for first non-empty [n]ew/[o]ld token
@@ -136,10 +137,10 @@ fun List<Int>.minimalSubpatches(filter: List<Int>.() -> Boolean): Sequence<List<
 fun List<Pair<Int, Int>>.apply(indices: List<Int>): List<Int> =
   mapIndexed { i, it -> if (i in indices) it.second else it.first }
 
-fun Patch.apply(indices: List<Int>, separator: Σᐩ = ""): Σᐩ =
+fun Patch.apply(indices: List<Int>, separator: Σᐩ = " "): Σᐩ =
   mapIndexed { i, it -> if (i in indices) it.new else it.old }.joinToString(separator)
 
-fun Patch.apply(separator: Σᐩ = ""): Σᐩ = map { it.new }.joinToString(separator)
+fun Patch.apply(separator: Σᐩ = ""): Σᐩ = joinToString(separator) { it.new }
 
 fun extractPatch(original: List<Σᐩ>, new: List<Σᐩ>): Patch =
   levenshteinAlign(original, new).map { (old, new) ->

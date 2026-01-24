@@ -10,14 +10,18 @@ import ai.hypergraph.kaliningraph.types.Π2A
 import kotlin.math.pow
 import kotlin.time.*
 
-var CFG_THRESH = 20_000
+var CFG_THRESH = 20_000 // Threshold to sample without or with replacement
+val MAX_DFA_IN = 50_000 // Maximum number of prods in minimized intersection grammar
+val MAX_IPRODS = 150_000_000 // Maximum number of prods in intersection grammar
 var MAX_UNIQUE = 20_000 // Maximum number of unique samples to generate
 var MAX_SAMPLE = 20 // Maximum number of repairs to sample
-var MAX_TOKENS = 40 // Maximum number of tokens per repair
+var MAX_TOKENS = 100 // Maximum number of tokens per repair
 var MIN_TOKENS = 3
 var MAX_RADIUS = 3
-var TIMEOUT_MS = 90_000 // Timeout for each repair attempt (default, modify elsewhere)
+var LED_BUFFER = 1 // Distance to search past the language edit distance
+var TIMEOUT_MS = 10_000 // Timeout for each repair attempt (default, modify elsewhere)
 var MAX_REPAIR = 2 // Maximum number of edits per repair
+var RERANK_THR = 1_000
 
 typealias Reconstructor = MutableList<Π2A<Σᐩ>>
 // Takes a string and a set of invariant indices and returns mutated strings
@@ -269,7 +273,7 @@ fun CFG.rememberBigramPolarity(str: List<Σᐩ>, synthesizer: CFG.(List<Σᐩ>) 
 
 fun List<Tree>.allIndicesInsideParseableRegions(): Set<Int> =
   map { it.span }.filter { 3 < it.last - it.first }
-    .flatMap { (it.first + 1) until it.last }.toSet()
+    .flatMap { (it.first + 1)..<it.last }.toSet()
 
 /*
  * Generates all single character replacements and insertions.
