@@ -8,6 +8,8 @@ This library implements a new computational model which we call [graph computati
 
 Kaliningraph currently supports backpropagation in [Kotlin∇](https://github.com/breandan/kotlingrad). Efforts to lower other propagation schemes, e.g., belief propagation, uncertainty propagation, unit propagation, survey propagation and constraint propagation are ongoing. All of these schemes operate according to a principle known as message passing and are in general known to be Turing complete. This unification allows us to study many common problems in related domains using well-studied tools from arithmetic circuit complexity, to spectral and algebraic graph theory.
 
+> **📖 Research Analysis**: For a comprehensive analysis of this computational model, including formal definitions, comparisons with Turing machines and lambda calculus, and detailed trade-off analysis, see [RESEARCH_THESIS_ANALYSIS.md](RESEARCH_THESIS_ANALYSIS.md).
+
 ## Installation
 
 Kaliningraph is hosted on [Maven Central](https://s01.oss.sonatype.org/index.html#nexus-search;quick~kaliningraph).
