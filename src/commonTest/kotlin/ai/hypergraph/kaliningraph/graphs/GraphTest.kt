@@ -68,5 +68,15 @@ class GraphTest {
   @Test
   fun testDiameter() = assertEquals(2, graph.diameter())
 
+  @Test
+  fun isomorphicGraphsHaveEqualHashCodes() {
+    val g1 = LabeledGraph { a - b }
+    val g2 = LabeledGraph { x - y }
+
+    assertEquals(g1, g2)
+    assertEquals(g1.hashCode(), g2.hashCode())
+    assertEquals(1, setOf(g1, g2).size)
+  }
+
   // TODO: Test whether graph is closed under other circumstances
 }
