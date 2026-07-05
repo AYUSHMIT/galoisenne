@@ -378,6 +378,16 @@ abstract class Graph<G, E, V>(override val vertices: Set<V> = setOf()) :
   override fun encode() =
     if (isEmpty()) DoubleArray(10) { 0.0 }
     else wl().values.sorted().map { it.toDouble() }.toDoubleArray()
+
+  private val structuralHash by lazy {
+    var result = size
+    result = 31 * result + edges.size
+    result = 31 * result + encode().contentHashCode()
+    result
+  }
+
+  override fun hashCode(): Int = structuralHash
+
   // https://web.engr.oregonstate.edu/~erwig/papers/InductiveGraphs_JFP01.pdf#page=6
   override fun toString() = asString()
 }
